@@ -1,16 +1,16 @@
 # STVN Chess Reference Application (`stvnadore-app-showcase-chess`)
 
-[![STVN Chess Reference Application](https://img.shields.io/badge/STVN%20App%20Showcase%20Chess-2.0.0--SNAPSHOT-blue.svg)](https://github.com/chaotic3quilibrium/stvnadore-app-showcase-chess/blob/main/docs/CHESS_DEVELOPER_ADVANTAGES.md)
+[![STVN Chess Reference Application](https://img.shields.io/badge/STVN%20App%20Showcase%20Chess-2.0.0-blue.svg)](https://github.com/chaotic3quilibrium/stvnadore-app-showcase-chess/blob/main/docs/CHESS_DEVELOPER_ADVANTAGES.md)
 [![Java 21 LTS](https://img.shields.io/badge/Java-21%20LTS-blue.svg)](https://openjdk.org/projects/jdk/21/)
 [![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)]()
-[![STVN Core](https://img.shields.io/badge/STVN%20Core-2.0.0--SNAPSHOT-orange.svg)](https://github.com/chaotic3quilibrium/stvnadore-core)
+[![STVN Core](https://img.shields.io/badge/STVN%20Core-2.0.0-orange.svg)](https://github.com/chaotic3quilibrium/stvnadore-core)
 [![Zero-Trust](https://img.shields.io/badge/Zero--Trust-Strategy%200x87%20CRC32C-success.svg)]()
 
 Production reference application demonstrating STVN 2.0.0 pure-IR domain mapping, binary encoding, zero-trust schema validation, CRC-32C trailer framing, FIDE-compliant chess rule evaluation, wire format efficiency benchmarking, and an interactive terminal visualizer.
 
 ---
 
-- Version: 2.0.0-SNAPSHOT - 2026.10.31
+- Version: 2.0.0 - 2026.12.06
 
 ---
 
@@ -41,7 +41,7 @@ Production reference application demonstrating STVN 2.0.0 pure-IR domain mapping
     * [FYI, I'd prefer to move stvnadore-app-showcase-chess to an Apache 2.0 license](#fyi-id-prefer-to-move-stvnadore-app-showcase-chess-to-an-apache-20-license)
     * [I'm not looking to win the lottery, I just don't want to work for free](#im-not-looking-to-win-the-lottery-i-just-dont-want-to-work-for-free)
 * [Version History](#version-history)
-  * [v2.0.0-SNAPSHOT](#v200-snapshot)
+  * [v2.0.0](#v200)
 <!-- TOC -->
 
 ---
@@ -389,10 +389,10 @@ Please email: <jim.oflaherty.jr+sacrml@gmail.com>, letting us know what license 
 
 # Version History
 
-## v2.0.0-SNAPSHOT
+## v2.0.0
 
-- 2026.10.31
-- Clean-sheet STVN 2.0.0 Pure-IR baseline (`stvnadore-core:2.0.0-SNAPSHOT`, `stvnadore-repository:2.0.0-SNAPSHOT`):
+- 2026.12.06
+- Clean-sheet STVN 2.0.0 Pure-IR baseline (`stvnadore-core:2.0.0`, `stvnadore-repository:2.0.0`):
   - Defined canonical chess domain schema (`src/main/resources/schemas/chess_turn.gaming.stvn_d`) with 5-tier decimal facet ordering, prefix metadata, discrete half-open intervals (`#minIncl` / `#maxExcl`), `:Tuple`, and zero `W003` tautological facets.
   - Pinned root `:gaming/chess/GameHistory` Strategy `0x07` wire SHA-256 digest (`2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`) and flattened repository 2/64 `.stvn_cas.stvn` CAS SHA-256 digest (`0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d`).
   - Migrated `ChessAstMapper` and `ChessBinaryCodec` exclusively to pure-IR (`StvnDocument`, `StvnDefsCatalog`, `StvnSchema`, `StvnValue`, `StvnMapper`, `StvnBinaryEncoder.encodeDefinitionsText`) with exact `BigInteger` perimeter narrowing (`intValueExact()`, `longValueExact()`) and zero ANTLR CST coupling.
