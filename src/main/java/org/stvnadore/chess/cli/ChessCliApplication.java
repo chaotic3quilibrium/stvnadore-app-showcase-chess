@@ -37,7 +37,7 @@ public class ChessCliApplication {
     // Application entry class, non-instantiable
   }
 
-  private static final String SCHEMA_RESOURCE_PATH = "/schemas/chess_turn.stvn_inclf";
+  private static final String SCHEMA_RESOURCE_PATH = "/schemas/chess_turn.gaming.stvn_d";
 
   /**
    * Main CLI entry point.
@@ -119,12 +119,14 @@ public class ChessCliApplication {
     System.out.println("Matchup: " + sampleGame.whitePlayer() + " vs " + sampleGame.blackPlayer());
     System.out.println("Turns count: " + sampleGame.turns().size());
     System.out.println("Final Outcome: " + sampleGame.result().map(Enum::name).orElse("IN_PROGRESS"));
+    System.out.println("Root Schema Wire SHA-256: " + codec.getCasHashHex());
+    System.out.println("Repository Flattened CAS SHA-256: " + codec.getRepositoryCasHashHex());
 
     ByteBuffer binaryBuffer = codec.encode(sampleGame);
     byte[] binaryBytes = new byte[binaryBuffer.remaining()];
     binaryBuffer.get(binaryBytes);
 
-    Path outputPath = Paths.get(args.length > 1 ? args[1] : "game_state.stvn_bin");
+    Path outputPath = Paths.get(args.length > 1 ? args[1] : "game_state.stvn_b");
     Files.write(outputPath, binaryBytes);
     System.out.println("Binary payload successfully written to: " + outputPath.toAbsolutePath() +
         " (" + binaryBytes.length + " bytes)");
@@ -139,7 +141,7 @@ public class ChessCliApplication {
 
   private static void runVerify(ChessBinaryCodec codec, String[] args) throws Exception {
     if (args.length < 2) {
-      System.err.println("Usage: verify <file.stvn_bin>");
+      System.err.println("Usage: verify <file.stvn_b>");
       throw new IllegalArgumentException("Missing target binary file argument");
     }
 
@@ -161,7 +163,7 @@ public class ChessCliApplication {
 
   private static void runPoison(ChessBinaryCodec codec, String[] args) throws Exception {
     if (args.length < 2) {
-      System.err.println("Usage: poison <file.stvn_bin>");
+      System.err.println("Usage: poison <file.stvn_b>");
       throw new IllegalArgumentException("Missing target binary file argument");
     }
 
@@ -174,7 +176,7 @@ public class ChessCliApplication {
     byte[] originalBytes = Files.readAllBytes(inputPath);
     byte[] poisonedBytes = ChessBinaryCodec.poisonPayload(originalBytes);
 
-    System.out.println("Simulating zero-trust attack: Header SHA-256 hash corrupted at byte 5.");
+    System.out.println("Simulating zero-trust attack: Header SHA-256 hash corrupted at byte 6.");
     System.out.println("Attempting decode on poisoned payload...");
 
     try {
@@ -204,7 +206,7 @@ public class ChessCliApplication {
 
   private static void runReplay(ChessBinaryCodec codec, String[] args) throws Exception {
     if (args.length < 2) {
-      System.err.println("Usage: replay <file.stvn_bin> [--delay <ms>] [--step] [--ascii]");
+      System.err.println("Usage: replay <file.stvn_b> [--delay <ms>] [--step] [--ascii]");
       throw new IllegalArgumentException("Missing target binary file argument");
     }
 
@@ -227,7 +229,7 @@ public class ChessCliApplication {
     }
 
     if (filePath == null) {
-      throw new IllegalArgumentException("Target .stvn_bin file path not specified");
+      throw new IllegalArgumentException("Target .stvn_b file path not specified");
     }
 
     Path inputPath = Paths.get(filePath);
@@ -249,15 +251,13 @@ public class ChessCliApplication {
         ? AsciiBoardRenderer.RenderOptions.plainAscii()
         : AsciiBoardRenderer.RenderOptions.defaultUnicode();
 
-    TurnState prevTurn = null;
     Scanner scanner = stepMode ? new Scanner(System.in) : null;
 
     for (int i = 0; i < game.turns().size(); i++) {
       TurnState turn = game.turns().get(i);
-      String frame = AsciiBoardRenderer.renderTurn(turn, prevTurn, options);
+      String frame = AsciiBoardRenderer.renderTurn(turn, options);
       System.out.print(frame);
 
-      prevTurn = turn;
       if (stepMode && scanner != null) {
         System.out.print("[Ply " + (i + 1) + "/" + game.turns().size() + " - Enter: Next, q: Quit] > ");
         if (scanner.hasNextLine()) {
@@ -278,7 +278,7 @@ public class ChessCliApplication {
 
   private static void runPgnImport(ChessBinaryCodec codec, String[] args) throws Exception {
     if (args.length < 2) {
-      System.err.println("Usage: pgn-import <input.pgn> [output.stvn_bin]");
+      System.err.println("Usage: pgn-import <input.pgn> [output.stvn_b]");
       throw new IllegalArgumentException("Missing target PGN file argument");
     }
 
@@ -302,7 +302,7 @@ public class ChessCliApplication {
 
     Path outputPath = (args.length > 2)
         ? Paths.get(args[2])
-        : Paths.get(inputPgnPath.toString().replaceAll("(?i)\\.pgn$", "") + ".stvn_bin");
+        : Paths.get(inputPgnPath.toString().replaceAll("(?i)\\.pgn$", "") + ".stvn_b");
 
     Files.write(outputPath, binaryBytes);
     System.out.println("Strategy 0x07 binary successfully generated: " + outputPath.toAbsolutePath() +
@@ -317,15 +317,13 @@ public class ChessCliApplication {
         "Wire Format", "Raw Bytes", "Bytes / Ply", "GZIP Bytes", "STVN Delta");
     System.out.println("-----------------------------------------------------------------------------------------");
 
-    int stvnRaw = res.rawSizesBytes().get("STVN Binary (Strategy 0x07)");
-
     for (String format : res.rawSizesBytes().keySet()) {
       int raw = res.rawSizesBytes().get(format);
       double bpt = res.bytesPerTurn().get(format);
       int gzipped = res.compressedSizesBytes().get(format);
       String deltaStr = format.equals("STVN Binary (Strategy 0x07)")
           ? "BASELINE"
-          : String.format("%+.1f%%", ((double) (raw - stvnRaw) / raw) * 100.0);
+          : String.format("%+.1f%%", res.getStvnSavingsPercent(format));
 
       System.out.printf("%-30s | %10d | %12.2f | %12d | %10s\n",
           format, raw, bpt, gzipped, deltaStr);
@@ -399,13 +397,13 @@ public class ChessCliApplication {
     System.out.println("""
         STVN Chess AI Reference Application CLI (Java 21 LTS)
         Usage:
-          simulate [output_path.stvn_bin]                  Generate turns, write binary, verify round-trip
-          verify <file.stvn_bin>                           Decode binary and assert SHA-256 schema match
-          poison <file.stvn_bin>                           Corrupt header and assert PoisonedRegistryPayloadException
+          simulate [output_path.stvn_b]                   Generate turns, write binary, verify round-trip
+          verify <file.stvn_b>                            Decode binary and assert SHA-256 schema match
+          poison <file.stvn_b>                            Corrupt header and assert PoisonedRegistryPayloadException
           benchmark                                        Run multi-format wire size and compression benchmark suite
-          replay <file.stvn_bin> [--delay <ms>] [--step] [--ascii]
+          replay <file.stvn_b> [--delay <ms>] [--step] [--ascii]
                                                            Interactive match replay visualizer from STVN binary
-          pgn-import <input.pgn> [output.stvn_bin]          Import standard PGN file, validate, and serialize
+          pgn-import <input.pgn> [output.stvn_b]           Import standard PGN file, validate, and serialize
         """);
   }
 }

@@ -1,12 +1,20 @@
 package org.stvnadore.chess.codec;
 
+import org.jspecify.annotations.Nullable;
 import org.stvnadore.chess.domain.GameHistory;
 import org.stvnadore.chess.domain.Move;
 import org.stvnadore.chess.domain.Piece;
 import org.stvnadore.chess.domain.Square;
 import org.stvnadore.chess.domain.TurnState;
+import org.stvnadore.core.StvnCompilationResult;
 import org.stvnadore.core.StvnCompiler;
+import org.stvnadore.core.StvnParserConfig;
+import org.stvnadore.core.StvnVocabulary;
+import org.stvnadore.core.ir.StvnDefsCatalog;
+import org.stvnadore.core.ir.StvnDocument;
+import org.stvnadore.core.ir.StvnSchema;
 import org.stvnadore.core.ir.StvnValue;
+import org.stvnadore.core.mapper.StvnMapper;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -15,224 +23,233 @@ import java.util.Objects;
 import java.util.Optional;
 
 /**
- * Lossless bidirectional mapper between GameHistory domain records and STVN AST representations.
+ * Lossless bidirectional mapper between {@link GameHistory} domain records and pure-IR {@link StvnValue} trees.
  */
 public final class ChessAstMapper {
+
+  private static final String GAME_HISTORY_FQNI =
+      StvnVocabulary.SIGIL_TYPIC + "gaming/chess/GameHistory";
 
   private ChessAstMapper() {
     // Utility class
   }
 
   /**
-   * Serializes a GameHistory record into a valid STVN document body string.
+   * Serializes a {@link GameHistory} record into a canonical, self-contained STVN 2.0.0 document string.
    *
    * @param game the game history to format
-   * @param schemaContent raw schema definition containing :defs
-   * @return complete STVN document text
+   * @param schemaContent raw schema definition containing {@code :defs}
+   * @return complete canonical STVN document text
    */
   public static String toStvnDocument(GameHistory game, String schemaContent) {
     Objects.requireNonNull(game, "game must not be null");
     Objects.requireNonNull(schemaContent, "schemaContent must not be null");
 
-    String defsBlock = extractDefsBlock(schemaContent);
-    if (defsBlock.contains(":package :org/stvnadore/chess")) {
-      int lastBrace = defsBlock.lastIndexOf('}');
-      defsBlock = defsBlock.substring(0, lastBrace) + "  :use [ :org/stvnadore/chess { #strip } ]\n  }";
-    }
-
-    StringBuilder sb = new StringBuilder();
-    sb.append("{\n");
-    sb.append(defsBlock).append("\n\n");
-    sb.append("  :type :GameHistory\n");
-    sb.append("  :body (\n");
-    sb.append("    \"").append(escape(game.gameId())).append("\"\n");
-    sb.append("    \"").append(escape(game.whitePlayer())).append("\"\n");
-    sb.append("    \"").append(escape(game.blackPlayer())).append("\"\n");
-    sb.append("    [\n");
-
-    for (TurnState turn : game.turns()) {
-      sb.append("      (\n");
-      sb.append("        ").append(turn.turnNumber()).append("\n");
-      sb.append("        #").append(turn.activeColor().name()).append("\n");
-      sb.append("        (\n");
-      sb.append("          ( #").append(turn.move().from().file().name()).append(" ").append(turn.move().from().rank()).append(" )\n");
-      sb.append("          ( #").append(turn.move().to().file().name()).append(" ").append(turn.move().to().rank()).append(" )\n");
-      if (turn.move().promotion().isPresent()) {
-        sb.append("          #Some #").append(turn.move().promotion().get().name()).append("\n");
-      } else {
-        sb.append("          #None\n");
-      }
-      sb.append("          ").append(turn.move().isCapture() ? "#TRUE" : "#FALSE").append("\n");
-      sb.append("          ").append(turn.move().halfmovesSincePawnOrCapture()).append("\n");
-      sb.append("        )\n");
-      sb.append("        \"").append(escape(turn.fen())).append("\"\n");
-      sb.append("        ").append(turn.evaluationCentipawns()).append("\n");
-      sb.append("      )\n");
-    }
-
-    sb.append("    ]\n");
-
-    if (game.result().isPresent()) {
-      sb.append("    #Some #").append(game.result().get().name()).append("\n");
-    } else {
-      sb.append("    #None\n");
-    }
-
-    sb.append("  )\n");
-    sb.append("}\n");
-
-    return sb.toString();
+    StvnDocument schemaDoc = compileSchemaDocument(schemaContent);
+    StvnSchema gameHistorySchema = resolveGameHistorySchema(schemaDoc.defs());
+    StvnValue rootValue = toStvnValue(game, gameHistorySchema);
+    StvnDocument payloadDoc = new StvnDocument(
+        Optional.empty(),
+        schemaDoc.defs(),
+        Optional.of(gameHistorySchema),
+        Optional.of(rootValue),
+        true,
+        false
+    );
+    return StvnCompiler.toCanonicalString(payloadDoc);
   }
 
   /**
-   * Compiles a GameHistory record directly into a validated StvnValue AST.
+   * Maps a {@link GameHistory} record directly into a validated pure-IR {@link StvnValue} tree.
    *
    * @param game the game history to format
-   * @param schemaContent raw schema definition containing :defs
-   * @return compiled StvnValue AST
+   * @param schemaContent raw schema definition containing {@code :defs}
+   * @return pure-IR {@link StvnValue} root node
    */
   public static StvnValue toStvnAst(GameHistory game, String schemaContent) {
-    String docText = toStvnDocument(game, schemaContent);
-    return StvnCompiler.compile(docText)
-        .orElseThrow(() -> new IllegalStateException("Failed to compile GameHistory into valid STVN AST"));
+    Objects.requireNonNull(game, "game must not be null");
+    Objects.requireNonNull(schemaContent, "schemaContent must not be null");
+
+    StvnDocument schemaDoc = compileSchemaDocument(schemaContent);
+    return toStvnValue(game, schemaDoc.defs());
   }
 
   /**
-   * Decodes an unpacked StvnValue AST back into an immutable GameHistory domain record.
+   * Maps a {@link GameHistory} record directly into a pure-IR {@link StvnValue} using a pre-compiled catalog.
    *
-   * @param ast unpacked root StvnValue AST
-   * @return domain GameHistory instance
+   * @param game the game history domain record
+   * @param defsCatalog pre-compiled definitions catalog containing {@code :gaming/chess/GameHistory}
+   * @return pure-IR {@link StvnValue} root node
+   */
+  public static StvnValue toStvnValue(GameHistory game, StvnDefsCatalog defsCatalog) {
+    Objects.requireNonNull(game, "game must not be null");
+    Objects.requireNonNull(defsCatalog, "defsCatalog must not be null");
+
+    StvnSchema gameHistorySchema = resolveGameHistorySchema(defsCatalog);
+    return toStvnValue(game, gameHistorySchema);
+  }
+
+  static StvnValue toStvnValue(GameHistory game, StvnSchema gameHistorySchema) {
+    return StvnMapper.toValue(game, Optional.of(gameHistorySchema))
+        .orElseThrow(() -> new IllegalStateException("Failed to map GameHistory into pure-IR StvnValue"));
+  }
+
+  /**
+   * Decodes an unpacked pure-IR {@link StvnValue} back into an immutable {@link GameHistory} domain record.
+   *
+   * @param ast unpacked root {@link StvnValue} node
+   * @return domain {@link GameHistory} instance
    */
   public static GameHistory fromStvnAst(StvnValue ast) {
     Objects.requireNonNull(ast, "ast must not be null");
-    if (!(ast instanceof StvnValue.StvnTuple rootTuple) || rootTuple.elements().size() < 5) {
-      throw new IllegalStateException("Invalid root AST structure for GameHistory: " + ast);
-    }
+    assertNominalSchema(ast, "GameHistory", "root");
+    StvnValue.StvnTuple rootTuple = assertTuple(ast, 5, "root");
 
-    String gameId = unescape(((StvnValue.StvnString) rootTuple.elements().get(0)).value());
-    String whitePlayer = unescape(((StvnValue.StvnString) rootTuple.elements().get(1)).value());
-    String blackPlayer = unescape(((StvnValue.StvnString) rootTuple.elements().get(2)).value());
+    String gameId = assertString(rootTuple.elements().get(0), "root.gameId").value();
+    String whitePlayer = assertString(rootTuple.elements().get(1), "root.whitePlayer").value();
+    String blackPlayer = assertString(rootTuple.elements().get(2), "root.blackPlayer").value();
 
-    StvnValue.StvnSeq turnsSeq = (StvnValue.StvnSeq) rootTuple.elements().get(3);
+    StvnValue.StvnSeq turnsSeq = assertSeq(rootTuple.elements().get(3), "root.turns");
     List<TurnState> turns = new ArrayList<>();
 
-    for (StvnValue turnVal : turnsSeq.elements()) {
-      StvnValue.StvnTuple turnTuple = (StvnValue.StvnTuple) turnVal;
-      long turnNumber = ((StvnValue.StvnInteger) turnTuple.elements().get(0)).value().longValue();
-      String colorStr = stripHash(((StvnValue.StvnEnum) turnTuple.elements().get(1)).keyword());
+    for (int i = 0; i < turnsSeq.elements().size(); i++) {
+      StvnValue turnVal = turnsSeq.elements().get(i);
+      String turnPath = "turns[" + i + "]";
+      assertNominalSchema(turnVal, "TurnState", turnPath);
+      StvnValue.StvnTuple turnTuple = assertTuple(turnVal, 5, turnPath);
+
+      long turnNumber =
+          assertInt(turnTuple.elements().get(0), turnPath + ".turnNumber").value().longValueExact();
+      String colorStr = stripHash(assertEnum(turnTuple.elements().get(1), turnPath + ".color").variantTag());
       Piece.PieceColor activeColor = Piece.PieceColor.valueOf(colorStr.toUpperCase(Locale.ROOT));
 
-      StvnValue.StvnTuple moveTuple = (StvnValue.StvnTuple) turnTuple.elements().get(2);
-      Square from = mapSquare((StvnValue.StvnTuple) moveTuple.elements().get(0));
-      Square to = mapSquare((StvnValue.StvnTuple) moveTuple.elements().get(1));
+      StvnValue moveVal = turnTuple.elements().get(2);
+      String movePath = turnPath + ".move";
+      assertNominalSchema(moveVal, "Move", movePath);
+      StvnValue.StvnTuple moveTuple = assertTuple(moveVal, 5, movePath);
 
-      StvnValue.StvnOption promoOpt = (StvnValue.StvnOption) moveTuple.elements().get(2);
-      Optional<Move.PromotionRole> promo = promoOpt.value().map(v ->
-          Move.PromotionRole.valueOf(stripHash(((StvnValue.StvnEnum) v).keyword()).toUpperCase(Locale.ROOT)));
+      Square from = mapSquare(moveTuple.elements().get(0), movePath + ".from");
+      Square to = mapSquare(moveTuple.elements().get(1), movePath + ".to");
 
-      boolean isCapture = ((StvnValue.StvnBoolean) moveTuple.elements().get(3)).value();
-      int halfmoves = ((StvnValue.StvnInteger) moveTuple.elements().get(4)).value().intValue();
+      StvnValue.StvnOption promoOpt = assertOption(moveTuple.elements().get(2), movePath + ".promotion");
+      Optional<Move.PromotionRole> promo = promoOpt.value().map(v -> {
+        StvnValue.StvnEnum promoEnum = assertEnum(v, movePath + ".promotion.role");
+        return Move.PromotionRole.valueOf(stripHash(promoEnum.variantTag()).toUpperCase(Locale.ROOT));
+      });
+
+      boolean isCapture = assertBoolean(moveTuple.elements().get(3), movePath + ".isCapture").value();
+      int halfmoves =
+          assertInt(moveTuple.elements().get(4), movePath + ".halfmoves").value().intValueExact();
 
       Move move = new Move(from, to, promo, isCapture, halfmoves);
-      String fen = unescape(((StvnValue.StvnString) turnTuple.elements().get(3)).value());
-      int turnEval = ((StvnValue.StvnInteger) turnTuple.elements().get(4)).value().intValue();
+      String fen = assertString(turnTuple.elements().get(3), turnPath + ".fen").value();
+      int turnEval = assertInt(turnTuple.elements().get(4), turnPath + ".eval").value().intValueExact();
 
       turns.add(new TurnState(turnNumber, activeColor, move, fen, turnEval));
     }
 
-    StvnValue.StvnOption resultOpt = (StvnValue.StvnOption) rootTuple.elements().get(4);
-    Optional<GameHistory.TerminalOutcome> result = resultOpt.value().map(v ->
-        GameHistory.TerminalOutcome.valueOf(stripHash(((StvnValue.StvnEnum) v).keyword()).toUpperCase(Locale.ROOT)));
+    StvnValue.StvnOption resultOpt = assertOption(rootTuple.elements().get(4), "root.result");
+    Optional<GameHistory.TerminalOutcome> result = resultOpt.value().map(v -> {
+      StvnValue.StvnEnum resultEnum = assertEnum(v, "root.result.outcome");
+      return GameHistory.TerminalOutcome.valueOf(stripHash(resultEnum.variantTag()).toUpperCase(Locale.ROOT));
+    });
 
     return new GameHistory(gameId, whitePlayer, blackPlayer, turns, result);
   }
 
-  private static Square mapSquare(StvnValue.StvnTuple squareTuple) {
-    String fileStr = stripHash(((StvnValue.StvnEnum) squareTuple.elements().get(0)).keyword());
+  private static Square mapSquare(StvnValue squareVal, String path) {
+    assertNominalSchema(squareVal, "Square", path);
+    StvnValue.StvnTuple squareTuple = assertTuple(squareVal, 2, path);
+    String fileStr = stripHash(assertEnum(squareTuple.elements().get(0), path + ".file").variantTag());
     Square.File file = Square.File.valueOf(fileStr.toUpperCase(Locale.ROOT));
-    int rank = ((StvnValue.StvnInteger) squareTuple.elements().get(1)).value().intValue();
+    int rank = assertInt(squareTuple.elements().get(1), path + ".rank").value().intValueExact();
     return new Square(file, rank);
   }
 
-  private static String extractDefsBlock(String schemaContent) {
-    int defsIdx = schemaContent.indexOf(":defs");
-    if (defsIdx == -1) {
-      throw new IllegalArgumentException("Schema does not contain :defs block: " + schemaContent);
+  static StvnDocument compileSchemaDocument(String schemaContent) {
+    StvnCompilationResult<StvnDocument> compiled =
+        StvnCompiler.compile(schemaContent, null, StvnParserConfig.STRICT);
+    if (compiled.hasErrors() || compiled.document().isEmpty()) {
+      String reason = compiled.diagnostics().isEmpty()
+          ? "No StvnDocument produced"
+          : compiled.diagnostics().getFirst().message();
+      throw new IllegalArgumentException("Failed to compile chess schema definition: " + reason);
     }
-    int openBrace = schemaContent.indexOf('{', defsIdx);
-    if (openBrace == -1) {
-      throw new IllegalArgumentException("Invalid :defs structure in schema");
-    }
-    int closeBrace = findMatchingBrace(schemaContent, openBrace);
-    return "  " + schemaContent.substring(defsIdx, closeBrace + 1);
+    return compiled.document().get();
   }
 
-  private static int findMatchingBrace(String text, int openIndex) {
-    int depth = 0;
-    for (int i = openIndex; i < text.length(); i++) {
-      char c = text.charAt(i);
-      if (c == '{') depth++;
-      else if (c == '}') {
-        depth--;
-        if (depth == 0) return i;
-      }
-    }
-    return text.length() - 1;
+  static StvnSchema resolveGameHistorySchema(StvnDefsCatalog defsCatalog) {
+    return defsCatalog.findType(GAME_HISTORY_FQNI)
+        .or(() -> defsCatalog.findType(StvnVocabulary.SIGIL_TYPIC + "GameHistory"))
+        .orElseThrow(() -> new IllegalArgumentException(
+            "Schema catalog does not define " + GAME_HISTORY_FQNI));
   }
 
-  /**
-   * Sanitizes strings against quotes, backslashes, and control characters.
-   *
-   * @param s raw input string
-   * @return escaped string safe for STVN string literals
-   */
-  public static String escape(String s) {
-    if (s == null) return "";
-    StringBuilder sb = new StringBuilder(s.length() + 8);
-    for (int i = 0; i < s.length(); i++) {
-      char c = s.charAt(i);
-      switch (c) {
-        case '\\' -> sb.append("\\\\");
-        case '"' -> sb.append("\\\"");
-        case '\n' -> sb.append("\\n");
-        case '\r' -> sb.append("\\r");
-        case '\t' -> sb.append("\\t");
-        default -> sb.append(c);
-      }
+  private static void assertNominalSchema(StvnValue node, String expectedSuffix, String path) {
+    @Nullable String alias = node.schema().aliasName().orElse(null);
+    if (alias == null
+        || (!alias.equals(StvnVocabulary.SIGIL_TYPIC + expectedSuffix)
+            && !alias.endsWith("/" + expectedSuffix))) {
+      throw new NominalSchemaMismatchException(StvnVocabulary.SIGIL_TYPIC + expectedSuffix, alias, path, node);
     }
-    return sb.toString();
   }
 
-  /**
-   * Unescapes sanitized STVN string literal tokens back to original string values.
-   *
-   * @param s escaped STVN string token
-   * @return unescaped string
-   */
-  public static String unescape(String s) {
-    if (s == null || s.indexOf('\\') == -1) return s != null ? s : "";
-    StringBuilder sb = new StringBuilder(s.length());
-    for (int i = 0; i < s.length(); i++) {
-      char c = s.charAt(i);
-      if (c == '\\' && i + 1 < s.length()) {
-        char next = s.charAt(i + 1);
-        switch (next) {
-          case '\\' -> { sb.append('\\'); i++; }
-          case '"' -> { sb.append('"'); i++; }
-          case 'n' -> { sb.append('\n'); i++; }
-          case 'r' -> { sb.append('\r'); i++; }
-          case 't' -> { sb.append('\t'); i++; }
-          default -> sb.append(c);
-        }
-      } else {
-        sb.append(c);
-      }
+  private static StvnValue.StvnTuple assertTuple(StvnValue node, int size, String path) {
+    if (!(node instanceof StvnValue.StvnTuple t) || t.elements().size() != size) {
+      String actual = node instanceof StvnValue.StvnTuple t2
+          ? "Tuple of arity " + t2.elements().size()
+          : node.getClass().getSimpleName();
+      throw new NominalSchemaMismatchException("Tuple of arity " + size, actual, path, node);
     }
-    return sb.toString();
+    return t;
   }
 
-  private static String stripHash(String s) {
-    if (s == null) return "";
-    return s.startsWith("#") ? s.substring(1) : s;
+  private static StvnValue.StvnString assertString(StvnValue node, String path) {
+    if (!(node instanceof StvnValue.StvnString s)) {
+      throw new NominalSchemaMismatchException(StvnVocabulary.TYPE_STRING, node.getClass().getSimpleName(), path, node);
+    }
+    return s;
+  }
+
+  private static StvnValue.StvnInt assertInt(StvnValue node, String path) {
+    if (!(node instanceof StvnValue.StvnInt i)) {
+      throw new NominalSchemaMismatchException(StvnVocabulary.TYPE_INT, node.getClass().getSimpleName(), path, node);
+    }
+    return i;
+  }
+
+  private static StvnValue.StvnEnum assertEnum(StvnValue node, String path) {
+    if (!(node instanceof StvnValue.StvnEnum e)) {
+      throw new NominalSchemaMismatchException(StvnVocabulary.TYPE_ENUM, node.getClass().getSimpleName(), path, node);
+    }
+    return e;
+  }
+
+  private static StvnValue.StvnOption assertOption(StvnValue node, String path) {
+    if (!(node instanceof StvnValue.StvnOption o)) {
+      throw new NominalSchemaMismatchException(StvnVocabulary.TYPE_OPTION, node.getClass().getSimpleName(), path, node);
+    }
+    return o;
+  }
+
+  private static StvnValue.StvnSeq assertSeq(StvnValue node, String path) {
+    if (!(node instanceof StvnValue.StvnSeq s)) {
+      throw new NominalSchemaMismatchException(StvnVocabulary.TYPE_SEQ, node.getClass().getSimpleName(), path, node);
+    }
+    return s;
+  }
+
+  private static StvnValue.StvnBoolean assertBoolean(StvnValue node, String path) {
+    if (!(node instanceof StvnValue.StvnBoolean b)) {
+      throw new NominalSchemaMismatchException(StvnVocabulary.TYPE_BOOLEAN, node.getClass().getSimpleName(), path, node);
+    }
+    return b;
+  }
+
+  private static String stripHash(@Nullable String s) {
+    if (s == null) {
+      return "";
+    }
+    return s.startsWith(StvnVocabulary.SIGIL_VALUE) ? s.substring(1) : s;
   }
 }
