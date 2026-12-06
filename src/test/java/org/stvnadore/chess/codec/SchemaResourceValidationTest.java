@@ -46,7 +46,7 @@ public class SchemaResourceValidationTest {
   private static final String KNOWN_CANONICAL_CAS_HASH =
       "2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a";
   private static final String KNOWN_REPOSITORY_FLATTENED_CAS_HASH =
-      "b5f53562247e08e093b75e795ea1f8e85d3c80cf297b4958f1fce718f07a5837";
+      "0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d";
 
   /**
    * Discovers all packaged schema resource paths across the project.
@@ -222,6 +222,17 @@ public class SchemaResourceValidationTest {
         Map.of(CANONICAL_SCHEMA_FILENAME, canonicalSchemaContent),
         CANONICAL_SCHEMA_FILENAME
     );
+    StvnDocument compiledDoc = StvnCompiler.compile(
+        canonicalSchemaContent,
+        CANONICAL_SCHEMA_FILENAME,
+        StvnParserConfig.STRICT
+    ).document().orElseThrow();
+    assertEquals(
+        StvnCompiler.toCanonicalString(compiledDoc),
+        flattened,
+        "StvnSchemaFlattener output must match CanonicalStvnWriter 1:1 under Appendix G.3"
+    );
+    assertEquals(1925, flattened.getBytes(StandardCharsets.UTF_8).length);
     String flattenedSha256 = HexFormat.of().formatHex(
         MessageDigest.getInstance("SHA-256").digest(flattened.getBytes(StandardCharsets.UTF_8))
     );
@@ -264,6 +275,50 @@ public class SchemaResourceValidationTest {
         "MatchId must declare character cardinality bounds");
     assertTrue(flattened.contains(":gaming/chess/PlayerName{#minSize 1 #maxSize 64}:String"),
         "PlayerName must declare character cardinality bounds");
+  }
+
+  @Test
+  @DisplayName("Appendix G.3 / Target C2: StvnSchemaFlattener orders nominal dependencies before composite and subset dependents")
+  void testSchemaFlattenerTopologicalDependencyOrder() throws Exception {
+    var resource = getClass().getResource("/schemas/chess_turn.gaming.stvn_d");
+    assertNotNull(resource, "Schema resource must exist");
+    String schemaContent = Files.readString(Paths.get(resource.toURI()), StandardCharsets.UTF_8);
+
+    String flattened = StvnSchemaFlattener.flatten(
+        Map.of(CANONICAL_SCHEMA_FILENAME, schemaContent),
+        CANONICAL_SCHEMA_FILENAME
+    );
+
+    assertPrecedes(flattened, ":gaming/chess/TerminalOutcome ", ":gaming/chess/MatchResult ");
+    assertPrecedes(flattened, ":gaming/chess/PieceRole ", ":gaming/chess/PromotionRole{");
+    assertPrecedes(flattened, ":gaming/chess/PromotionRole{", ":gaming/chess/PromotionOption ");
+    assertPrecedes(flattened, ":gaming/chess/File ", ":gaming/chess/Square ");
+    assertPrecedes(flattened, ":gaming/chess/Rank{", ":gaming/chess/Square ");
+    assertPrecedes(flattened, ":gaming/chess/Square ", ":gaming/chess/Move ");
+    assertPrecedes(flattened, ":gaming/chess/PromotionOption ", ":gaming/chess/Move ");
+    assertPrecedes(flattened, ":gaming/chess/IsCapture ", ":gaming/chess/Move ");
+    assertPrecedes(flattened, ":gaming/chess/HalfmovesSincePawnOrCapture{", ":gaming/chess/Move ");
+    assertPrecedes(flattened, ":gaming/chess/TurnNumber{", ":gaming/chess/TurnState ");
+    assertPrecedes(flattened, ":gaming/chess/Color ", ":gaming/chess/TurnState ");
+    assertPrecedes(flattened, ":gaming/chess/Move ", ":gaming/chess/TurnState ");
+    assertPrecedes(flattened, ":gaming/chess/ForsythEdwardsNotation{", ":gaming/chess/TurnState ");
+    assertPrecedes(flattened, ":gaming/chess/CentipawnEvaluation{", ":gaming/chess/TurnState ");
+    assertPrecedes(flattened, ":gaming/chess/MatchId{", ":gaming/chess/GameHistory ");
+    assertPrecedes(flattened, ":gaming/chess/WhitePlayer{", ":gaming/chess/GameHistory ");
+    assertPrecedes(flattened, ":gaming/chess/BlackPlayer{", ":gaming/chess/GameHistory ");
+    assertPrecedes(flattened, ":gaming/chess/TurnState ", ":gaming/chess/GameHistory ");
+    assertPrecedes(flattened, ":gaming/chess/MatchResult ", ":gaming/chess/GameHistory ");
+    assertPrecedes(flattened, ":gaming/chess/Color ", ":gaming/chess/Piece ");
+    assertPrecedes(flattened, ":gaming/chess/PieceRole ", ":gaming/chess/Piece ");
+  }
+
+  private static void assertPrecedes(String text, String dependencyAnchor, String dependentAnchor) {
+    int depIdx = text.indexOf(dependencyAnchor);
+    int parentIdx = text.indexOf(dependentAnchor);
+    assertTrue(depIdx >= 0, () -> "Missing dependency anchor: " + dependencyAnchor);
+    assertTrue(parentIdx >= 0, () -> "Missing dependent anchor: " + dependentAnchor);
+    assertTrue(depIdx < parentIdx,
+        () -> "Expected '" + dependencyAnchor + "' (" + depIdx + ") to precede '" + dependentAnchor + "' (" + parentIdx + ")");
   }
 
   @Test

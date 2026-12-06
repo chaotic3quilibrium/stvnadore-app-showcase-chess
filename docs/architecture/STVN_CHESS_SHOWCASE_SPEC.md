@@ -189,7 +189,7 @@ Strategy `0x7` wire frames specify Byte 4 and the leading header slice as follow
 - **Bit 7 (`0x80`):** CRC-32C Trailer Sentinel (`1 = Present`). When combined with Strategy `0x7`, Byte 4 evaluates to `0x87`.
 - **Byte 5 (`0x00`):** `MetaControlByte` declaring payload identity without dynamic header metadata fields (`#BODY`).
 - **Bytes 6–37:** The 32-byte binary SHA-256 wire digest of the resolved `:gaming/chess/GameHistory` root `StvnSchema` (`2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`).
-- **Repository CAS Shard Digest (`.stvn_d` / `.stvn_bd`):** When `chess_turn.gaming.stvn_d` is flattened and published to `stvnadore-repository`, its 1,781-byte canonical `#DEFS` preimage hashes to `b5f53562247e08e093b75e795ea1f8e85d3c80cf297b4958f1fce718f07a5837` (`b5/b5f53562247e08e093b75e795ea1f8e85d3c80cf297b4958f1fce718f07a5837.stvn_cas.stvn`).
+- **Repository CAS Shard Digest (`.stvn_d` / `.stvn_bd`):** When `chess_turn.gaming.stvn_d` is flattened and published to `stvnadore-repository`, its 1,925-byte canonical `#DEFS` preimage hashes to `0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d` (`06/0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d.stvn_cas.stvn`).
 
 ### 4.2 Zero-Trust Verification Pipeline
 

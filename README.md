@@ -270,7 +270,7 @@ STVN enforces cryptographic schema pinning at the binary frame boundary using **
 When a client decodes or opens a zero-copy flyweight reader on a `.stvn_b` binary file:
 
 1. `StvnBinaryDecoder.open()` reads the 38-byte header, processes Byte 5 `MetaControlByte`, and extracts the embedded SHA-256 digest at Bytes 6..37.
-2. The decoder computes the SHA-256 digest of the locally resolved `:gaming/chess/GameHistory` pure-IR `StvnSchema` (`2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`), while repository `.stvn_cas.stvn` shards pin the flattened `#DEFS` CAS digest (`b5f53562247e08e093b75e795ea1f8e85d3c80cf297b4958f1fce718f07a5837`).
+2. The decoder computes the SHA-256 digest of the locally resolved `:gaming/chess/GameHistory` pure-IR `StvnSchema` (`2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`), while repository `.stvn_cas.stvn` shards pin the flattened `#DEFS` CAS digest (`0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d`).
 3. If a single bit in the 32-byte digest differs, the decoder immediately halts and throws `PoisonedRegistryPayloadException`.
 4. Body bytes are never parsed if the header digest check fails.
 
@@ -394,7 +394,7 @@ Please email: <jim.oflaherty.jr+sacrml@gmail.com>, letting us know what license 
 - 2026.10.31
 - Clean-sheet STVN 2.0.0 Pure-IR baseline (`stvnadore-core:2.0.0-SNAPSHOT`, `stvnadore-repository:2.0.0-SNAPSHOT`):
   - Defined canonical chess domain schema (`src/main/resources/schemas/chess_turn.gaming.stvn_d`) with 5-tier decimal facet ordering, prefix metadata, discrete half-open intervals (`#minIncl` / `#maxExcl`), `:Tuple`, and zero `W003` tautological facets.
-  - Pinned root `:gaming/chess/GameHistory` Strategy `0x07` wire SHA-256 digest (`2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`) and flattened repository 2/64 `.stvn_cas.stvn` CAS SHA-256 digest (`b5f53562247e08e093b75e795ea1f8e85d3c80cf297b4958f1fce718f07a5837`).
+  - Pinned root `:gaming/chess/GameHistory` Strategy `0x07` wire SHA-256 digest (`2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`) and flattened repository 2/64 `.stvn_cas.stvn` CAS SHA-256 digest (`0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d`).
   - Migrated `ChessAstMapper` and `ChessBinaryCodec` exclusively to pure-IR (`StvnDocument`, `StvnDefsCatalog`, `StvnSchema`, `StvnValue`, `StvnMapper`, `StvnBinaryEncoder.encodeDefinitionsText`) with exact `BigInteger` perimeter narrowing (`intValueExact()`, `longValueExact()`) and zero ANTLR CST coupling.
   - Enforced Anti-Fragile Nominal Schema verification (`NominalSchemaMismatchException`), Strategy `0x87` (`ExplicitSha256` + CRC-32C) fail-closed header verification, and Strategy `0x88` (`SelfDescribingSchema` `#DEFS` + CRC-32C) `.stvn_bd` repository publication.
   - Verified FIDE canonical match round-trips (1858 Opera Game, 1851 Immortal Game, 1997 Kasparov vs. Deep Blue Game 6) and real in-process `SimpleSchemaRepositoryEngine` E2E integration under Java 21 LTS (`-Werror`, `-Xlint:all`, `doclint=all`).

@@ -35,7 +35,7 @@ import static org.junit.jupiter.api.Assertions.*;
 public class ChessSchemaRegistryClientTest {
 
   private static final String EXPECTED_REPO_CAS_HASH =
-      "b5f53562247e08e093b75e795ea1f8e85d3c80cf297b4958f1fce718f07a5837";
+      "0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d";
   private static final String EXPECTED_WIRE_CAS_HASH =
       "2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a";
 
