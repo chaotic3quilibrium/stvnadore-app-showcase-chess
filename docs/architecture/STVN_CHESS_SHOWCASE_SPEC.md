@@ -2,9 +2,9 @@
 
 **Document ID:** `STVN-SPEC-CHESS-01`  
 **Status:** Canonical Architecture Specification  
-**Version:** `2.0.0-SNAPSHOT`  
+**Version:** `2.0.0`  
 **Target Repository:** `stvnadore-app-showcase-chess` (`ij_stvnadore_example_chess`)  
-**Target Version Baseline:** `2.0.0-SNAPSHOT`  
+**Target Version Baseline:** `2.0.0`  
 **Governing Standard:** Simplified Technical English (STE-01 through STE-07)  
 **Foundational Baselines:** `STVN_LANGUAGE_SPEC.md` (STVN 2.0.0), `STVN-VOP-MANIFESTO.md`, `STVN_REPOSITORY_SPEC.md`  
 
@@ -24,8 +24,8 @@ The chess reference application demonstrates four core capabilities:
 
 ```mermaid
 flowchart LR
-    Core["stvnadore-core:2.0.0-SNAPSHOT (Compiler, Pure IR, Binary Codecs)"] --> Chess["stvnadore-app-showcase-chess (Reference Domain Model)"]
-    Repo["stvnadore-repository:2.0.0-SNAPSHOT (Schema Registry and 2/64 CAS)"] <-->|"Publish and Fetch by CAS Hash"| Chess
+    Core["stvnadore-core:2.0.0 (Compiler, Pure IR, Binary Codecs)"] --> Chess["stvnadore-app-showcase-chess (Reference Domain Model)"]
+    Repo["stvnadore-repository:2.0.0 (Schema Registry and 2/64 CAS)"] <-->|"Publish and Fetch by CAS Hash"| Chess
     Chess --> ClientApp["Downstream Domain Services (Consumer Implementations)"]
 ```
 
@@ -76,6 +76,8 @@ The schema declares base `:Int` and `:String` types paired with prefix metadata 
 3. **Board Square (`:Square`, `:AlgebraicSquare`, `:SquareIndex`):**
    - Defined as a nominal tuple pairing `:File` and `:Rank`, alongside algebraic coordinate regex validation and 6-bit linear indexing without redundant `W003` bounds:
    ```stvn
+   :File            :Enum [ #A #B #C #D #E #F #G #H ]
+   :Rank            { #unsigned #size 4 #minIncl 1 #maxExcl 9 } :Int
    :Square          :Tuple( :File :Rank )
    :AlgebraicSquare { #regex "^[a-h][1-8]$" } :String
    :SquareIndex     { #unsigned #size 6 } :Int
@@ -104,9 +106,9 @@ Discrete numeric types reject closed upper bounds (`#maxIncl`) and open lower bo
    :CentipawnEvaluation { #size 16 } :Int
    ```
 
-### 2.3 String Cardinality Governance (MCT § 3.1.3)
+### 2.3 String Cardinality Governance (`STVN_LANGUAGE_SPEC.md` § 5.1.5 & § 6.1)
 
-Under MCT § 3.1.3, the `#size` facet represents physical memory bit-width and is prohibited on `:String`. Applying `#size` to `:String` emits `E008` / `ERR_STRING_CARDINALITY_PROHIBITED`. All string types express character capacity through logical `#minSize` and `#maxSize` bounds:
+Under `STVN_LANGUAGE_SPEC.md` § 5.1.5 & § 6.1, the `#size` facet represents physical memory bit-width and is prohibited on `:String`. Applying `#size` to `:String` emits `E008` / `ERR_STRING_CARDINALITY_PROHIBITED`. All string types express character capacity through logical `#minSize` and `#maxSize` bounds:
 
 1. **Algebraic Move String (`:SanMoveString`):**
    ```stvn
@@ -207,13 +209,13 @@ The chess showcase establishes performance and quality baselines to ensure produ
 
 ### 5.1 Throughput and Memory Baselines
 
-`ChessWireBenchmarker` measures serialization efficiency across four wire layouts:
-1. `STVN Binary (Strategy 0x87)`: Target size $\le 2{,}200\text{ bytes}$ per 100 plies ($\sim 81\%$ smaller than pretty JSON).
-2. `JSON (Compact)`: $\sim 11{,}200\text{ bytes}$ per 100 plies.
-3. `JSON (Pretty)`: $\sim 18{,}400\text{ bytes}$ per 100 plies.
-4. `Raw Flat Binary`: $\sim 4{,}800\text{ bytes}$ per 100 plies.
+`ChessWireBenchmarker` measures 100-ply match serialization efficiency across four wire layouts (with full per-ply FEN snapshots):
+1. `STVN Binary (Strategy 0x87)`: `8,725 bytes` (`3,402 bytes` GZIP; `67.4%` smaller than Compact JSON and `79.9%` smaller than Pretty JSON, including 32-byte SHA-256 root schema digest and 4-byte CRC-32C trailer).
+2. `JSON (Compact)`: `26,802 bytes` (`2,786 bytes` GZIP).
+3. `JSON (Pretty)`: `43,335 bytes` (`3,022 bytes` GZIP).
+4. `Raw Flat Binary`: `7,440 bytes` (`2,028 bytes` GZIP; unframed primitives without schema identity or CRC-32C trailer).
 
-**Performance Threshold:** `ChessBinaryCodec` must encode and decode at least $10{,}000\text{ turns/second}$ on a single virtual thread without heap allocations during flyweight inspection via `StvnTupleReader`.
+**Performance Threshold (`ChessWireBenchmarkerTest`):** `ChessBinaryCodec` must achieve $\ge 50{,}000\text{ turns/second}$ for zero-copy flyweight `StvnTupleReader` decoding and Strategy `0x87` binary encoding, and $\ge 10{,}000\text{ turns/second}$ for full pure-IR `GameHistory` domain hydration.
 
 ### 5.2 Build Quality Gates
 
