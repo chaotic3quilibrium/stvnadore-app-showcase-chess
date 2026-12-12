@@ -2,7 +2,7 @@
 
 - **Document ID**: `STVN-GUIDE-CHESS-01`
 - **Status**: Reference Architecture & Performance Guide  
-- **Version**: 2.0.0-SNAPSHOT
+- **Version**: 2.0.0
 - **Target Repository**: `stvnadore-app-showcase-chess`
 
 ---
@@ -13,7 +13,7 @@
 * [STVN Reference Implementation: Chess AI Developer Advantages](#stvn-reference-implementation-chess-ai-developer-advantages)
   * [1. Executive Summary](#1-executive-summary)
   * [2. Wire Format Benchmarking & Efficiency Matrix](#2-wire-format-benchmarking--efficiency-matrix)
-    * [Why STVN Binary Is 81% Smaller than JSON:](#why-stvn-binary-is-81-smaller-than-json)
+    * [Why STVN Binary Is 67.4% Smaller than Compact JSON (79.9% Smaller than Pretty JSON):](#why-stvn-binary-is-674-smaller-than-compact-json-799-smaller-than-pretty-json)
   * [3. Zero-Trust Cryptographic Schema Verification](#3-zero-trust-cryptographic-schema-verification)
     * [Protection Against Poisoned Payloads](#protection-against-poisoned-payloads)
   * [4. CLI Tooling & Workflows](#4-cli-tooling--workflows)
@@ -27,7 +27,7 @@ The `stvnadore-app-showcase-chess` reference application demonstrates how Strong
 
 Compared to untyped or fixed-schema representations (JSON, XML, Protocol Buffers, FlatBuffers, and custom binary formats), STVN provides:
 1. **Zero-Copy Binary Performance**: Direct memory access via `StvnTupleReader` and `StvnBinaryDecoder`.
-2. **Compact Wire Efficiency**: Automatic bit-packing, variable-length integer encoding, and structural shape signatures achieve superior compression ratios over JSON and Raw Flat Binary.
+2. **Compact Zero-Trust Wire Efficiency**: Automatic sub-byte bit-packing, positional `:Tuple` layout, and nominal enum ordinals reduce 100-ply payloads by `67.4%` vs. Compact JSON and `79.9%` vs. Pretty JSON while adding full 32-byte SHA-256 schema verification and CRC-32C framing absent from raw `DataOutputStream` flat binary.
 3. **Zero-Trust Cryptographic Soundness & Framing**: In-band SHA-256 schema hashing (Strategy `0x07 ExplicitSha256`) combined with Little-Endian CRC-32C trailer framing prevents schema confusion and wire corruption.
 4. **Lossless Pure-IR Translation**: Bidirectional translation between Standard Algebraic Notation (SAN), Forsyth-Edwards Notation (FEN), Portable Game Notation (PGN), and canonical STVN pure-IR `StvnValue` records.
 
@@ -37,25 +37,29 @@ Compared to untyped or fixed-schema representations (JSON, XML, Protocol Buffers
 
 The chess engine benchmarks full match game histories across standard formats:
 
-| Format                             | Average Size (100 Plies) |    GZIP Size     | Encoding Strategy                             |                Zero-Trust Verification                |
-|:-----------------------------------|:------------------------:|:----------------:|:----------------------------------------------|:-----------------------------------------------------:|
-| **JSON (Pretty)**                  |      ~18,400 bytes       |   ~3,200 bytes   | Text / UTF-8                                  |                         None                          |
-| **JSON (Compact)**                 |      ~11,200 bytes       |   ~2,600 bytes   | Text / UTF-8                                  |                         None                          |
-| **Flat Binary (DataOutputStream)** |       ~4,800 bytes       |   ~1,950 bytes   | Big-Endian Primitives                         |            Magic Byte Only (`0x5354564E`)             |
-| **STVN Binary (`Strategy 0x87`)**  |     **~2,154 bytes**     | **~1,104 bytes** | **Little-Endian Bit-Packed Nibble + CRC-32C** | **In-Band SHA-256 Schema Digest + CRC-32C Trailer** |
+| Format                               | Average Size (100 Plies) |    GZIP Size    | Encoding Strategy                           |               Zero-Trust Verification               |
+|:-------------------------------------|:------------------------:|:---------------:|:--------------------------------------------|:---------------------------------------------------:|
+| **JSON (Pretty)**                    |       43,335 bytes       |   3,022 bytes   | Text / UTF-8                                |                        None                         |
+| **JSON (Compact)**                   |       26,802 bytes       |   2,786 bytes   | Text / UTF-8                                |                        None                         |
+| **Flat Binary (`DataOutputStream`)** |       7,440 bytes        |   2,028 bytes   | Unframed Big-Endian Primitives              |                        None                         |
+| **STVN Binary (`Strategy 0x87`)**    |     **8,725 bytes**      | **3,402 bytes** | **Post-Order Bit-Packed Pure IR + CRC-32C** | **32-Byte SHA-256 Schema Digest + CRC-32C Trailer** |
+
+Live Link: [ChessWireBenchmarker](https://mermaid.live/view#pako:eNpFkctq40AQRX-lqJUNLdOWWs_FLOwwiwFnDA4JTDqLilSxmuhhWi1Qx_jfB9sRWdbhPgruGcu-Yixw8mVN1gXv7Ehb3QEAOOMaBo07pmG0XMFaymDfeNiRK2t4MZZhT77pqYKD-WIwHWy84wEW25qH4SrYcFfWLdlPtkuNc_IU0GQGeNX45_D3ERZ7y875pUYBM9r27YlK981-N-RgYzqy_g4OT8-P3wAWB2fJ8dGDnLJ0qfFt7vH3Ho23tzSChCD4BSqWUs6ad7LwqqIoigWESSZDAalSUkCWhvEbCjxaU2Hh7MgCW7YtXU88X90aXc0tayxAY8UfNDZOo-4uKPBE3b--b2en7cdjjcUHNQMLHE8VOX4wdLT0I-GuYrvtx85hEd8SsDjjhMVahatwHcaRTFIZJXGUCvRYxHKlojQOozBMUqWyXF0Eft1K5SpLVZ7neZrHa5lLmQjkyrje7u6D33a__AeP_5rI)
+
+TinyURL Link: [ChessWireBenchmarker](https://tinyurl.com/mtttp76x)
 
 ```mermaid
 xychart-beta
-    title "Average Wire Payload Size (100 Turns / Plies in Bytes - Lower is Better)"
+    title "Measured 100-Ply Match Wire Payload Size in Bytes (ChessWireBenchmarker)"
     x-axis ["JSON (Pretty)", "JSON (Compact)", "Flat Binary", "STVN Binary (Strategy 0x87)"]
-    y-axis "Bytes" 0 --> 20000
-    bar [18400, 11200, 4800, 2154]
+    y-axis "Bytes" 0 --> 45000
+    bar [43335, 26802, 7440, 8725]
 ```
 
-### Why STVN Binary Is 81% Smaller than JSON:
-* **Bit-Packed Coordinates**: Square indices (0..63) occupy 6 bits instead of 2-character ASCII strings (`"e4"`).
+### Why STVN Binary Is 67.4% Smaller than Compact JSON (79.9% Smaller than Pretty JSON):
+* **Bit-Packed Coordinates & Ordinals**: `:Rank` (`4` bits), `:HalfmovesSincePawnOrCapture` (`7` bits), `:TurnNumber` (`10` bits), and `:File`/`:Color`/`:PieceRole` enum ordinals pack without JSON string or key overhead.
 * **Centipawn Evaluations**: Stored as 16-bit signed integers (`{ #size 16 } :Int`) instead of floating-point JSON numbers.
-* **FEN Compression**: Redundant board states across turns are projected via halfmove delta tuples.
+* **Bounded Verbatim FEN Snapshots**: Each `:TurnState` carries a validated `:ForsythEdwardsNotation` (`{ #minSize 1 #maxSize 128 } :String`) board snapshot for O(1) random-access ply seeking alongside a 32-byte SHA-256 schema header and 4-byte CRC-32C trailer.
 * **Omits String Keys**: Field keys are mapped structurally by index offset rather than serialized as repetitive object keys.
 
 ---
@@ -74,7 +78,7 @@ Every `.stvn_b` bytecode payload emitted by `ChessBinaryCodec` embeds the 32-byt
 ```
 
 ### Protection Against Poisoned Payloads
-If an adversary mutates the schema definition, alters bit-width constraints, or injects malicious payloads, `StvnBinaryDecoder.open` detects the cryptographic hash mismatch at byte offset 6 and immediately halts deserialization with a `PoisonedRegistryPayloadException`. Under `stvnadore-core:2.0.0-SNAPSHOT`, the root `:gaming/chess/GameHistory` wire SHA-256 digest is `2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a` and the flattened repository `.stvn_d` CAS SHA-256 digest is `0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d`, featuring 5-tier ordered metadata facets, discrete half-open intervals (`[1, 9)`, `[0, 101)`), bounded nominal strings, and strict zero-tab enforcement (`E001` / `ERR_TAB_CHARACTER_FORBIDDEN`).
+If an adversary mutates the schema definition, alters bit-width constraints, or injects malicious payloads, `StvnBinaryDecoder.open` detects the cryptographic hash mismatch at byte offset 6 and immediately halts deserialization with a `PoisonedRegistryPayloadException`. Under `stvnadore-core:2.0.0`, the root `:gaming/chess/GameHistory` wire SHA-256 digest is `2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a` and the flattened repository `.stvn_d` CAS SHA-256 digest is `0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d`, featuring 5-tier ordered metadata facets, discrete half-open intervals (`[1, 9)`, `[0, 101)`), bounded nominal strings, and strict zero-tab enforcement (`E001` / `ERR_TAB_CHARACTER_FORBIDDEN`).
 
 ```bash
 # Verify poisoned payload rejection via CLI:
