@@ -44,6 +44,10 @@ The chess engine benchmarks full match game histories across standard formats:
 | **Flat Binary (`DataOutputStream`)** |       7,440 bytes        |   2,028 bytes   | Unframed Big-Endian Primitives              |                        None                         |
 | **STVN Binary (`Strategy 0x87`)**    |     **8,725 bytes**      | **3,402 bytes** | **Post-Order Bit-Packed Pure IR + CRC-32C** | **32-Byte SHA-256 Schema Digest + CRC-32C Trailer** |
 
+Live Link: [ChessWireBenchmarker](https://mermaid.live/view#pako:eNpFkctq40AQRX-lqJUNLdOWWs_FLOwwiwFnDA4JTDqLilSxmuhhWi1Qx_jfB9sRWdbhPgruGcu-Yixw8mVN1gXv7Ehb3QEAOOMaBo07pmG0XMFaymDfeNiRK2t4MZZhT77pqYKD-WIwHWy84wEW25qH4SrYcFfWLdlPtkuNc_IU0GQGeNX45_D3ERZ7y875pUYBM9r27YlK981-N-RgYzqy_g4OT8-P3wAWB2fJ8dGDnLJ0qfFt7vH3Ho23tzSChCD4BSqWUs6ad7LwqqIoigWESSZDAalSUkCWhvEbCjxaU2Hh7MgCW7YtXU88X90aXc0tayxAY8UfNDZOo-4uKPBE3b--b2en7cdjjcUHNQMLHE8VOX4wdLT0I-GuYrvtx85hEd8SsDjjhMVahatwHcaRTFIZJXGUCvRYxHKlojQOozBMUqWyXF0Eft1K5SpLVZ7neZrHa5lLmQjkyrje7u6D33a__AeP_5rI)
+
+TinyURL Link: [ChessWireBenchmarker](https://tinyurl.com/mtttp76x)
+
 ```mermaid
 xychart-beta
     title "Measured 100-Ply Match Wire Payload Size in Bytes (ChessWireBenchmarker)"

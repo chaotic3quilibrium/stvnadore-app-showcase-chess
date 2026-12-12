@@ -22,6 +22,10 @@ The chess reference application demonstrates four core capabilities:
 3. **Zero-Trust Binary Framing:** Encodes game states using Binary Encoding Strategy `0x7` (`ExplicitSha256`) with IEEE 802.3 CRC-32C trailer validation.
 4. **Registry Client Integration:** Publishes `.stvn_d` and Strategy `0x08` `.stvn_bd` `#DEFS` schema envelopes to `stvnadore-repository` and retrieves canonical flattened schemas by 2/64 SHA-256 CAS hash.
 
+Live Link: [The Ecosystem Role of the Chess Showcase](https://mermaid.live/view#pako:eNpVktFr2zAQxv-V4546sDPHcdLFjELnMFZYoThvq_agypdYYOnMSW6apfnfi91lo3o7vrtPP326ExpuCEvcdXwwrZYIP2slygMAVCz0qDDEZ68bFkoNC5X5LJtlcFWx621HksDDIAR3dQLfrNdyhIobMuGTwt-QpjdQtRTCBxvd92lo-WB0oNSMMlzVtCMhbwg27LT1cM8NdaPJhaamnj_YCPUcbGQ5Xpi2piWnoaa9DVGOoH0D-edVAdXtduL5mqY3rwofhqfOhnbSv1M0LTwdxx74oUOr8PWd-V8ME-H0lM6Sj7d9_6hwwwcfopB2F-ItybM1FMZsfBgcCdy5viNHPupo2U-ZYIJ7sQ2WUQZK0JE4PZZ4Gm9TGFtypLAEhULN8JIa7lgUKn_GBHvtfzG7y7TwsG-x3OkuUIJD3-hIG6v3ov-3kG9IKh58xHI5OWB5whcs02yWjSdf5Kv1Yn69zudFtviyLBI8YvlXnC_m60WRFat8tbxerfP5OcE_E4Efui5BasYfuH9fommXzm_Ws8EJ)
+
+TinyURL Link: [The Ecosystem Role of the Chess Showcase](https://tinyurl.com/54sphxwk)
+
 ```mermaid
 flowchart LR
     Core["stvnadore-core:2.0.0 (Compiler, Pure IR, Binary Codecs)"] --> Chess["stvnadore-app-showcase-chess (Reference Domain Model)"]
@@ -41,6 +45,10 @@ The showcase integrates three ecosystem layers:
 ## 2. Domain-to-STVN Type Mapping Invariants (STVN 2.0.0 Standards)
 
 The chess domain schema (`src/main/resources/schemas/chess_turn.gaming.stvn_d`) defines all types in `:package :gaming/chess`. Under STVN 2.0.0, the schema conforms to 5-tier decimal facet ordering, discrete half-open intervals, and character cardinality rules.
+
+Live Link: [Domain-to-STVN Type Mapping Invariants](https://mermaid.live/view#pako:eNqN1E2P2jAQBuC_MhourRRoEj4WXKlSCUTdw-4lqIeue3DjCVjr2KzjsOwi_ntFwsdKRRW5xFac552Zg3eYW0nIsND2NV8J52Ex444bAIBci6qaUQHSlkIZKJTWrDOP0mE6Dyrv7DOxThiPx7PouO2-KulXLF5vv_6DVH5zJsbpOB2eiej7NJkkNxCFyMkfjTRNJ8ngbKTTJIxn142Tk9V_njjO2mYerCQNqSItOf5mjB2b7Ha_wUK4Jfkdx3YB2eLnIyze1sRxzxhryvgIH491u8BxaoWTkFjrpDLCU8WxMZPoieMOOrWp1NKQhE6l3gkG0CmVuTe5hgg6pdjOt7mGCeyB3RvfVnaY3LWoRNv8GYSR8EPoorSbS1h8NezukhCF0U0Zi9oZyOilJpPTSe9f1aPwYy-34PON0LXwyhrIcuvO_qD1W3V0W5209XAvyXhVKHLnQQxbqlQma7RmAs3y8eBm3imz_D-dvdTCEXyBB7s5vA4jOfGjJ45sUa81fYJerwef4VX5FTzaUhmhYeqEkRcdA1w6JZF5V1OAJblSHLa4O6Ry9CsqiSMDjo5kve3mVlvHkZs9BrgW5pe15elvZ-vlClkhdEUB1mspPM2UWDpxOUJGkktsbTyyYSMg2-EWWTfshYcn7sejST-6m8TRIOyPh4MA35AdP0b9aNIfhINRPBrejSZxtA_wvanA1FoHSFJ56x7aC6S5R_Z_ARTGWts)
+
+TinyURL Link: [Domain-to-STVN Type Mapping Invariants](https://tinyurl.com/kn38hv2p)
 
 ```mermaid
 flowchart TD
@@ -165,6 +173,10 @@ The exception pins:
 ## 4. Zero-Trust Client Strategy 0x7 Wire Protocol
 
 The chess application uses Binary Encoding Strategy `0x7` (`ExplicitSha256`) for network replication, persistence, and inter-process communication, and Strategy `0x8` (`SelfDescribingSchema` `#DEFS`) for `.stvn_bd` binary schema publication.
+
+Live Link: [Zero-Trust Client Strategy 0x7 Wire Protocol](https://mermaid.live/view#pako:eNqN019r2zAQAPCvcqgPzcA2suV_0ehD49i00GalKRvbvAfVviSijhVkeXVW-t2HHSejbIXpQXCS7qeThF5IoUoknKwq9VxshDbwMM91XgMAFJVomjmu4FlqhJWsKn6WsTTIAqsxWj0hP4tmbnbpjaH9LEuz4d6u-_gXUejiKGQZS-lJyIIoofQ_hFKusTEjksZZkE5PCIvjlCX_Ro5Q0z6utdht4IvUeCP2qjXfczKTtdD7YQwyLbYIhymY3EhjKrTTupSi_pCTH0eob1dun7s32AC1GYdbsZYFnC8fPi_OYUK7gAHtAr_vQqCdn_YA57y_yTeONzrgc0hUbbSqYIhpF0cwmUkD0UVyn9jMSyyYSTNseLE0Whhc74F20Xs0O9IBh1s0YuRHnVKYnM0-zb--l-6fThjaLOLAPHtIvVfKwNL8rJfFBrcClleXtheEMD-8z8RD_zH2VqXjOCN9eLk3eHDCWew4C9vn_dnsO1E8YQl3rUb7-h7uxL5SooRlJQts3qkzPFEL23ecBQf_UOh1mqYQU89hMF4gPGghK9QHqdDFEcK6JBZZa1kSbnSLFtmi3oo-JC_9kpyYDW4xJxxyorFsO7tQldI5yetXYpGdqL8ptT1ma9WuN4SvRNWgRdpdKQzOpVhr8WcJ1iXqRLW1ITwYBMJfSEe4TR3aN4954ZS50dRzfcriwLfInvBx0mXulPnUD70wiMKp575a5NdQQd1WlUWwlEbp28PnHv74628YNTCz)
+
+TinyURL Link: [Zero-Trust Client Strategy 0x7 Wire Protocol](https://tinyurl.com/36x92y7n)
 
 ```mermaid
 flowchart TD
