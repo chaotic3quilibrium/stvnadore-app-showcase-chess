@@ -83,7 +83,8 @@ class ChessMarkdownSnippetAndHygieneTest {
           + "|Seq" + "NonEmpty\\w*|Set" + "NonEmpty\\w*|Map" + "NonEmpty\\w*|Map" + "Inv\\w*"
           + "|Date" + "Time(?:Offset|Zoned|Audited)\\b|E" + "poch(?:Seconds|Millis|Micros|Nanos)\\b)"
           + "|\\B#unit\\b|\"\"\"->|:org/stvnadore/prelude/(?:Uuid|Sha256|Email)\\b"
-          + "|2\\.0\\.0-SNAPSHOT|2\\.0\\.0-PROPOSAL|RFC Proposal|\\b2/62\\b|MCT\\s*§"
+          + "|[0-9]+\\.[0-9]+\\.[0-9]+-SNAPSHOT|(?i:\\b" + "depr" + "ecat\\w*)"
+          + "|2\\.0\\.0-PROPOSAL|RFC Proposal|\\b2/62\\b|MCT\\s*§"
           + "|\\b2,154\\b|\\b2154\\b|(?i:halfmove\\s+delta)|(?i:81%\\s+smaller)"
           + "|\\b(?:Stvn" + "(?:FlattenWorkspaceAction|StringCapacityUtils|Type" + "Resolver|CanonicalDefinitionsResolver)"
           + "|DEFAULT_UNBOUNDED_STRING_CAPACITY"
@@ -174,6 +175,10 @@ class ChessMarkdownSnippetAndHygieneTest {
         Pattern.compile("(?m)^\\.editorconfig\\s+text\\s+eol=lf$").matcher(gaText).find(),
         ".gitattributes must enforce '.editorconfig text eol=lf'"
     );
+
+    Path canonicalSchema = REPO_ROOT.resolve(CANONICAL_SCHEMA_REL_PATH);
+    assertTrue(Files.exists(canonicalSchema), "Missing canonical schema resource: " + canonicalSchema);
+    assertZeroCrAndTrailingLf(CANONICAL_SCHEMA_REL_PATH, Files.readAllBytes(canonicalSchema), violations);
 
     for (Path md : markdownFiles) {
       byte[] bytes = Files.readAllBytes(md);

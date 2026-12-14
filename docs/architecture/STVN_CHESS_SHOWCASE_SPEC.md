@@ -2,11 +2,11 @@
 
 **Document ID:** `STVN-SPEC-CHESS-01`  
 **Status:** Canonical Architecture Specification  
-**Version:** `2.0.0`  
+**Version:** `2.0.1`  
 **Target Repository:** `stvnadore-app-showcase-chess` (`ij_stvnadore_example_chess`)  
-**Target Version Baseline:** `2.0.0`  
+**Target Version Baseline:** `2.0.1`  
 **Governing Standard:** Simplified Technical English (STE-01 through STE-07)  
-**Foundational Baselines:** `STVN_LANGUAGE_SPEC.md` (STVN 2.0.0), `STVN-VOP-MANIFESTO.md`, `STVN_REPOSITORY_SPEC.md`  
+**Foundational Baselines:** `STVN_LANGUAGE_SPEC.md` (STVN 2.0.1), `STVN-VOP-MANIFESTO.md`, `STVN_REPOSITORY_SPEC.md`  
 
 ---
 
@@ -35,16 +35,16 @@ flowchart LR
 
 ### 1.2 Multi-Tier Integration Architecture
 
-The showcase integrates three ecosystem layers:
-- **Core SDK Tier (`stvnadore-core`):** Supplies `StvnCompiler`, `StvnMapper`, `StvnSchemaFlattener`, `StvnSchemaHasher`, `StvnBinaryEncoder`, `StvnBinaryDecoder`, and pure `org.stvnadore.core.ir.*` records.
-- **Repository Registry Tier (`stvnadore-repository`):** Provides Content-Addressable Storage (CAS) and enforces the Nominal Bijectivity Invariant ($1:1$ Law) via `version_catalog`.
-- **Domain Showcase Tier (`stvnadore-app-showcase-chess`):** Integrates the FIDE move validation engine, pure-IR mapper, wire benchmarker, and terminal CLI.
+The showcase integrates three ecosystem layers synchronized at baseline `2.0.1` with 100% SHA-256 wire and 2/64 CAS digest compatibility across `2.0.0` and `2.0.1`:
+- **Core SDK Tier (`stvnadore-core:2.0.1`):** Supplies `StvnCompiler`, `StvnMapper`, `StvnSchemaFlattener`, `StvnSchemaHasher`, `StvnBinaryEncoder`, `StvnBinaryDecoder`, and pure `org.stvnadore.core.ir.*` records enforcing the Universal Unsigned Zero & Finite Numeric Domain Invariant (`E009` / `ERR_INVALID_NUMERIC_LITERAL`).
+- **Repository Registry Tier (`stvnadore-repository:2.0.1`):** Provides 2/64 Content-Addressable Storage (CAS), enforces the Nominal Bijectivity Invariant ($1:1$ Law) via `version_catalog`, and rejects schemas containing prohibited minus-zero bounds or `#CONST` values at HTTP `422` ingress (`E009`).
+- **Domain Showcase Tier (`stvnadore-app-showcase-chess:2.0.1`):** Integrates the FIDE move validation engine, pure-IR mapper, wire benchmarker, and terminal CLI.
 
 ---
 
-## 2. Domain-to-STVN Type Mapping Invariants (STVN 2.0.0 Standards)
+## 2. Domain-to-STVN Type Mapping Invariants (STVN 2.0.1 Standards)
 
-The chess domain schema (`src/main/resources/schemas/chess_turn.gaming.stvn_d`) defines all types in `:package :gaming/chess`. Under STVN 2.0.0, the schema conforms to 5-tier decimal facet ordering, discrete half-open intervals, and character cardinality rules.
+The chess domain schema (`src/main/resources/schemas/chess_turn.gaming.stvn_d`) defines all types in `:package :gaming/chess`. Under STVN 2.0.1, the schema conforms to 5-tier decimal facet ordering, discrete half-open intervals, Universal Unsigned Zero numeric governance, and character cardinality rules.
 
 Live Link: [Domain-to-STVN Type Mapping Invariants](https://mermaid.live/view#pako:eNqN1E2P2jAQBuC_MhourRRoEj4WXKlSCUTdw-4lqIeue3DjCVjr2KzjsOwi_ntFwsdKRRW5xFac552Zg3eYW0nIsND2NV8J52Ex444bAIBci6qaUQHSlkIZKJTWrDOP0mE6Dyrv7DOxThiPx7PouO2-KulXLF5vv_6DVH5zJsbpOB2eiej7NJkkNxCFyMkfjTRNJ8ngbKTTJIxn142Tk9V_njjO2mYerCQNqSItOf5mjB2b7Ha_wUK4Jfkdx3YB2eLnIyze1sRxzxhryvgIH491u8BxaoWTkFjrpDLCU8WxMZPoieMOOrWp1NKQhE6l3gkG0CmVuTe5hgg6pdjOt7mGCeyB3RvfVnaY3LWoRNv8GYSR8EPoorSbS1h8NezukhCF0U0Zi9oZyOilJpPTSe9f1aPwYy-34PON0LXwyhrIcuvO_qD1W3V0W5209XAvyXhVKHLnQQxbqlQma7RmAs3y8eBm3imz_D-dvdTCEXyBB7s5vA4jOfGjJ45sUa81fYJerwef4VX5FTzaUhmhYeqEkRcdA1w6JZF5V1OAJblSHLa4O6Ry9CsqiSMDjo5kve3mVlvHkZs9BrgW5pe15elvZ-vlClkhdEUB1mspPM2UWDpxOUJGkktsbTyyYSMg2-EWWTfshYcn7sejST-6m8TRIOyPh4MA35AdP0b9aNIfhINRPBrejSZxtA_wvanA1FoHSFJ56x7aC6S5R_Z_ARTGWts)
 
@@ -68,7 +68,7 @@ flowchart TD
 
 ### 2.1 Board Coordinates & Scalar Factorization
 
-The schema declares base `:Int` and `:String` types paired with prefix metadata facets ordered strictly by the STVN 2.0.0 5-tier decimal sequence:
+The schema declares base `:Int` and `:String` types paired with prefix metadata facets ordered strictly by the STVN 2.0.1 5-tier decimal sequence:
 
 1. **Board Column File (`:File`):**
    ```stvn
@@ -113,6 +113,9 @@ Discrete numeric types reject closed upper bounds (`#maxIncl`) and open lower bo
    ```stvn
    :CentipawnEvaluation { #size 16 } :Int
    ```
+4. **Universal Unsigned Zero Invariant (`E009` / `ERR_INVALID_NUMERIC_LITERAL`):**
+   - Unsigned zero across all four integer radices (`0`, `0x0`, `0b0`, `0o0`) lowers to canonical `BigInteger.ZERO` on `:HalfmovesSincePawnOrCapture`, `:SquareIndex`, and `:CentipawnEvaluation` (as well as `{ #ms } :TimeEpoch` match telemetry extensions).
+   - Signed minus-zero integer literals (`-0`, `-0x0`, `-0b0`, `-0o0`, and multi-zero radix equivalents) fail closed at compile time across both signed `{ #size 16 } :Int` and unsigned `{ #unsigned ... } :Int` fields—taking strict precedence over `#minIncl 1` (`E012`) on `:Rank` and `:TurnNumber`—and emit `E009` (`ERR_INVALID_NUMERIC_LITERAL`) pinned strictly to the offending numeric literal token in USV code points while preserving $M == N$ sibling-turn fault isolation across `:Seq( :TurnState )`.
 
 ### 2.3 String Cardinality Governance (`STVN_LANGUAGE_SPEC.md` § 5.1.5 & § 6.1)
 
@@ -196,7 +199,7 @@ flowchart TD
 
 ### 4.1 Byte 4 Control Byte Framing & Application Profile
 
-While the core STVN 2.0.0 binary specification supports both trailerless (`Bit 7 = 0`) and trailer-framed (`Bit 7 = 1`) streams, the chess showcase application adopts a zero-trust profile by default, emitting Byte 4 as `0x87` (Strategy `0x7` with mandatory Castagnoli CRC-32C) to demonstrate end-to-end transport integrity verification.
+While the core STVN 2.0.1 binary specification supports both trailerless (`Bit 7 = 0`) and trailer-framed (`Bit 7 = 1`) streams, the chess showcase application adopts a zero-trust profile by default, emitting Byte 4 as `0x87` (Strategy `0x7` with mandatory Castagnoli CRC-32C) to demonstrate end-to-end transport integrity verification.
 
 Strategy `0x7` wire frames specify Byte 4 and the leading header slice as follows:
 - **Bits 0–3 (`0x7`):** Strategy Identifier (`ExplicitSha256`).
