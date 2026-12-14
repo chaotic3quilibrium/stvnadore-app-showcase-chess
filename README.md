@@ -1,16 +1,16 @@
 # STVN Chess Reference Application (`stvnadore-app-showcase-chess`)
 
-[![STVN Chess Reference Application](https://img.shields.io/badge/STVN%20App%20Showcase%20Chess-2.0.0-blue.svg)](https://github.com/chaotic3quilibrium/stvnadore-app-showcase-chess/blob/main/docs/CHESS_DEVELOPER_ADVANTAGES.md)
+[![STVN Chess Reference Application](https://img.shields.io/badge/STVN%20App%20Showcase%20Chess-2.0.1-blue.svg)](https://github.com/chaotic3quilibrium/stvnadore-app-showcase-chess/blob/main/docs/CHESS_DEVELOPER_ADVANTAGES.md)
 [![Java 21 LTS](https://img.shields.io/badge/Java-21%20LTS-blue.svg)](https://openjdk.org/projects/jdk/21/)
 [![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)]()
-[![STVN Core](https://img.shields.io/badge/STVN%20Core-2.0.0-orange.svg)](https://github.com/chaotic3quilibrium/stvnadore-core)
+[![STVN Core](https://img.shields.io/badge/STVN%20Core-2.0.1-orange.svg)](https://github.com/chaotic3quilibrium/stvnadore-core)
 [![Zero-Trust](https://img.shields.io/badge/Zero--Trust-Strategy%200x87%20CRC32C-success.svg)]()
 
-Production reference application demonstrating STVN 2.0.0 pure-IR domain mapping, binary encoding, zero-trust schema validation, CRC-32C trailer framing, FIDE-compliant chess rule evaluation, wire format efficiency benchmarking, and an interactive terminal visualizer.
+Production reference application demonstrating STVN 2.0.1 pure-IR domain mapping, binary encoding, zero-trust schema validation, CRC-32C trailer framing, FIDE-compliant chess rule evaluation, wire format efficiency benchmarking, and an interactive terminal visualizer.
 
 ---
 
-- Version: 2.0.0 - 2026.12.06
+- Version: 2.0.1 - 2026.12.13
 
 ---
 
@@ -41,6 +41,7 @@ Production reference application demonstrating STVN 2.0.0 pure-IR domain mapping
     * [FYI, I'd prefer to move stvnadore-app-showcase-chess to an Apache 2.0 license](#fyi-id-prefer-to-move-stvnadore-app-showcase-chess-to-an-apache-20-license)
     * [I'm not looking to win the lottery, I just don't want to work for free](#im-not-looking-to-win-the-lottery-i-just-dont-want-to-work-for-free)
 * [Version History](#version-history)
+  * [v2.0.1](#v201)
   * [v2.0.0](#v200)
 <!-- TOC -->
 
@@ -165,7 +166,7 @@ The canonical schema definition is located at `src/main/resources/schemas/chess_
 | `:AlgebraicSquare`             | `{ #regex "^[a-h][1-8]$" } :String`                  | `"a1"` to `"h8"`                    | Variable  | Two-character algebraic coordinate constrained by POSIX/ECMA anchor pattern.                                                                                                                                                                             |
 | `:HalfmovesSincePawnOrCapture` | `{ #unsigned #size 7 #maxExcl 101 } :Int`            | $0 \dots 100$ ($[0, 101)$)          | 7 bits    | FIDE Article 9.3 (50-move rule) triggers after 50 full moves (100 plies) without pawn move or capture. A 7-bit unsigned integer ($0 \dots 127$) precisely bounds the 100-ply limit within $[0, 101)$ without redundant `#minIncl 0`.                    |
 | `:TurnNumber`                  | `{ #unsigned #size 10 #minIncl 1 } :Int`             | $1 \dots 1023$                      | 10 bits   | Classical chess matches average 40–80 plies; the longest historical tournament match was 538 plies (Nikolić vs. Arsović, 1989). 10-bit unsigned integer ($0 \dots 1023$) provides 1.9x safety margin over the longest historical game.                    |
-| `:CentipawnEvaluation`         | `{ #size 16 } :Int`                                  | $-32,768 \dots 32,767$              | 16 bits   | Engine evaluations are expressed in centipawns ($100 = 1.0\text{ pawn}$). Positional advantages range between $\pm 1,500$; mate scores use sentinels ($\pm 10,000$). Factorized 16-bit signed integer covers all evaluations without allocating 32 bits. |
+| `:CentipawnEvaluation`         | `{ #size 16 } :Int`                                  | $-32,768 \dots 32,767$              | 16 bits   | Engine evaluations are expressed in centipawns ($100 = 1.0\text{ pawn}$). Positional advantages range between $\pm 1,500$; mate scores use sentinels ($\pm 10,000$). Factorized 16-bit signed integer covers all evaluations while enforcing Universal Unsigned Zero (`0`, `0x0`, `0b0`, `0o0` valid; `-0`, `-0x0`, `-0b0`, `-0o0` rejected with `E009`). |
 | `:File`                        | `:Enum [8]`                                          | `#A` to `#H`                        | 3 bits    | 8 board files fit within a 3-bit discriminant.                                                                                                                                                                                                           |
 | `:Color`                       | `:Enum [2]`                                          | `#WHITE`, `#BLACK`                  | 1 bit     | 2 player colors fit in a single bit.                                                                                                                                                                                                                     |
 | `:PieceRole`                   | `:Enum [6]`                                          | `#PAWN` to `#KING`                  | 3 bits    | 6 piece roles fit in a 3-bit discriminant.                                                                                                                                                                                                               |
@@ -392,6 +393,13 @@ Please email: <jim.oflaherty.jr+sacrml@gmail.com>, letting us know what license 
 ---
 
 # Version History
+
+## v2.0.1
+
+- 2026.12.13
+- Aligned with `stvnadore-core:2.0.1` and `stvnadore-repository:2.0.1` while preserving 100% bitwise invariance of the root `:gaming/chess/GameHistory` Strategy `0x07` wire SHA-256 digest (`2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`), the flattened `chess_turn.gaming.stvn_d` 2/64 `.stvn_cas.stvn` CAS SHA-256 digest (`0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d`), and measured 100-ply wire benchmarks (`8,725` raw bytes / `3,402` GZIP bytes).
+- Certified Universal Unsigned Zero (`E009` / `ERR_INVALID_NUMERIC_LITERAL`) domain conformance across signed `:CentipawnEvaluation` (`{ #size 16 } :Int`), unsigned move-clock and board-coordinate fields (`:HalfmovesSincePawnOrCapture`, `:SquareIndex`, `:Rank`, `:TurnNumber`), implicit `:Option( :CentipawnEvaluation )` values, and `{ #ms } :TimeEpoch` match telemetry with astral USV coordinate pinning and $M == N$ sibling-turn fault isolation.
+- Hardened `ChessMarkdownSnippetAndHygieneTest` prose and `chess_turn.gaming.stvn_d` Unix `LF` byte-hygiene gates.
 
 ## v2.0.0
 

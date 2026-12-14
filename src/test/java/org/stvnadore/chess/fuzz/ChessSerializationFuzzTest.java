@@ -18,8 +18,10 @@ import org.stvnadore.core.StvnCompilationResult;
 import org.stvnadore.core.StvnCompiler;
 import org.stvnadore.core.StvnDiagnostic;
 import org.stvnadore.core.StvnParserConfig;
+import org.stvnadore.core.StvnSourceOffsets;
 import org.stvnadore.core.StvnVocabulary;
 import org.stvnadore.core.ir.StvnDocument;
+import org.stvnadore.core.ir.StvnValue;
 import org.stvnadore.core.validation.MalformedPayloadException;
 
 import java.io.InputStream;
@@ -261,6 +263,168 @@ public class ChessSerializationFuzzTest {
     assertEquals(excessStart, dOver.startOffset(), "Overflow must pin strictly to start of first excess element");
     assertEquals(excessEnd, dOver.endOffset(), "Overflow must pin strictly to end of last excess element");
     assertZeroCompilerJargon(dOver.message());
+  }
+
+  @Test
+  @DisplayName("Universal Unsigned Zero (Positive): 4-radix unsigned zero (0, 0x0, 0b0, 0o0) succeeds on :HalfmovesSincePawnOrCapture and :CentipawnEvaluation with 100% Pure-IR and Strategy 0x07 round-trip fidelity")
+  void testUniversalUnsignedZeroAllRadicesAcceptedOnChessClockAndEvaluationFields() {
+    String fourTurnUnsignedZeroDoc = "{\n  " + defsOnly
+        + "\n  :type :GameHistory\n"
+        + "  :body (\n"
+        + "    \"uuz-positive-4-radices\" \"Magnus ♟🚀\" \"Hikaru ♞\"\n"
+        + "    [\n"
+        + "      ( 1 #WHITE ( ( #E 2 ) ( #E 4 ) #None #FALSE 0 ) \"rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR\" 0 )\n"
+        + "      ( 2 #BLACK ( ( #E 7 ) ( #E 5 ) #None #FALSE 0x0 ) \"rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR\" 0x0 )\n"
+        + "      ( 3 #WHITE ( ( #D 2 ) ( #D 4 ) #None #FALSE 0b0 ) \"rnbqkbnr/pppp1ppp/8/4p3/3PP3/8/PPP2PPP/RNBQKBNR\" 0b0 )\n"
+        + "      ( 4 #BLACK ( ( #E 5 ) ( #D 4 ) #None #TRUE 0o0 ) \"rnbqkbnr/pppp1ppp/8/8/3pP3/8/PPP2PPP/RNBQKBNR\" 0o0 )\n"
+        + "    ]\n"
+        + "    #None\n"
+        + "  )\n}";
+
+    StvnCompilationResult<StvnDocument> compiled =
+        StvnCompiler.compile(fourTurnUnsignedZeroDoc, "uuz_chess_positive.stvn", StvnParserConfig.STRICT);
+    assertTrue(compiled.isSuccess() && !compiled.hasErrors() && !compiled.hasWarnings(),
+        () -> "All 4 unsigned zero radices must compile cleanly under STRICT: " + compiled.diagnostics());
+
+    StvnValue rootValue = compiled.document().orElseThrow().payload().orElseThrow();
+    GameHistory hydrated = ChessAstMapper.fromStvnAst(rootValue);
+    assertEquals(4, hydrated.turns().size());
+    for (TurnState turn : hydrated.turns()) {
+      assertEquals(0, turn.move().halfmovesSincePawnOrCapture());
+      assertEquals(0, turn.evaluationCentipawns());
+    }
+
+    ByteBuffer wire = codec.encode(hydrated);
+    GameHistory decoded = codec.decode(wire);
+    assertEquals(hydrated, decoded);
+  }
+
+  @Test
+  @DisplayName("Universal Unsigned Zero (E009): Signed minus-zero (-0, -0x0, -0b0, -0o0) on :CentipawnEvaluation, :HalfmovesSincePawnOrCapture, :Rank, and :TurnNumber pins exact USV token span with M == N sibling-turn isolation")
+  void testUniversalUnsignedZeroRejectsNegativeZeroAcrossChessFieldsWithAstralOffsetsAndTurnIsolation() {
+    List<String> prohibitedZeroTokens = List.of("-0", "-0x0", "-0X0000", "-0b0", "-0B0000", "-0o0", "-0O0000");
+
+    // 1. Signed { #size 16 } :Int (:CentipawnEvaluation) rejects all minus-zero radices on Turn 3
+    for (String badZero : prohibitedZeroTokens) {
+      assertIsolatedTurn3AstralFault(
+          "( 3 #WHITE ( ( #G 1 ) ( #F 3 ) #None #FALSE 1 ) \"fen-turn-3\" " + badZero + " )",
+          badZero,
+          "E009",
+          "ERR_INVALID_NUMERIC_LITERAL"
+      );
+    }
+
+    // 2. Unsigned { #unsigned #size 7 #maxExcl 101 } :Int (:HalfmovesSincePawnOrCapture) rejects all minus-zero radices on Turn 3
+    for (String badZero : List.of("-0", "-0x0", "-0b0", "-0o0")) {
+      assertIsolatedTurn3AstralFault(
+          "( 3 #WHITE ( ( #G 1 ) ( #F 3 ) #None #FALSE " + badZero + " ) \"fen-turn-3\" 15 )",
+          badZero,
+          "E009",
+          "ERR_INVALID_NUMERIC_LITERAL"
+      );
+    }
+
+    // 3. E009 takes precedence over #minIncl 1 (E012) on :Rank and :TurnNumber without diagnostic stacking
+    assertIsolatedTurn3AstralFault(
+        "( 3 #WHITE ( ( #G -0 ) ( #F 3 ) #None #FALSE 1 ) \"fen-turn-3\" 15 )",
+        "-0",
+        "E009",
+        "ERR_INVALID_NUMERIC_LITERAL"
+    );
+    assertIsolatedTurn3AstralFault(
+        "( -0x0 #WHITE ( ( #G 1 ) ( #F 3 ) #None #FALSE 1 ) \"fen-turn-3\" 15 )",
+        "-0x0",
+        "E009",
+        "ERR_INVALID_NUMERIC_LITERAL"
+    );
+  }
+
+  @Test
+  @DisplayName("Universal Unsigned Zero (Telemetry & Pass 2): Implicit :Option(:CentipawnEvaluation), { #ms } :TimeEpoch move clocks, and Pass 2 chess facets/#CONST bindings enforce E009")
+  void testUniversalUnsignedZeroOnOptionalEvaluationTimeEpochTelemetryAndPass2ChessConstructs() {
+    // 1. Positive { #ms } :TimeEpoch & :SquareIndex 4-radix unsigned zero acceptance
+    String validTelemetryDoc = "{\n  " + defsOnly
+        + "\n  :type :Tuple( :Seq( :SquareIndex ) :Seq( { #ms } :TimeEpoch ) :Option( :CentipawnEvaluation ) )\n"
+        + "  :body ( [ 0 0x0 0b0 0o0 ] [ 0 0x0 0b0 0o0 ] 0x0 )\n}";
+    StvnCompilationResult<StvnDocument> validRes =
+        StvnCompiler.compile(validTelemetryDoc, "chess_telemetry_valid.stvn", StvnParserConfig.STRICT);
+    assertTrue(validRes.isSuccess() && !validRes.hasErrors() && !validRes.hasWarnings(),
+        () -> "Unsigned zero across :SquareIndex, :TimeEpoch, and implicit :Option must succeed: " + validRes.diagnostics());
+
+    // 2. Negative Pass 2 facet + nominal #CONST + Pass 3 :TimeEpoch & implicit :Option(:CentipawnEvaluation)
+    String invalidTelemetryDoc = "{\n"
+        + "  // ♟🚀 Astral chess telemetry USV offset sentinel\n"
+        + "  :defs {\n"
+        + "    :package :gaming/chess {\n"
+        + "      :CentipawnEvaluation { #size 16 } :Int\n"
+        + "      :MoveClockEpochMs { #ms } :TimeEpoch\n"
+        + "      :BadClockBound { #ms #minIncl -0b0 } :TimeEpoch\n"
+        + "      #BAD_DRAW_EVAL :CentipawnEvaluation -0o0\n"
+        + "    }\n"
+        + "    :use [ :gaming/chess { #strip } ]\n"
+        + "  }\n"
+        + "  :type :Tuple( :Seq( :MoveClockEpochMs ) :Option( :CentipawnEvaluation ) )\n"
+        + "  :body ( [ -0 -0x0 0 ] -0 )\n"
+        + "}";
+
+    StvnCompilationResult<StvnDocument> invalidRes =
+        StvnCompiler.compile(invalidTelemetryDoc, "chess_telemetry_invalid.stvn", StvnParserConfig.DEFAULT);
+    assertTrue(invalidRes.hasErrors());
+
+    List<String> expectedTokens = List.of("-0b0", "-0o0", "-0", "-0x0", "-0");
+    assertEquals(expectedTokens.size(), invalidRes.diagnostics().size(),
+        () -> "Expected 5 isolated E009 diagnostics with 0 cascades: " + invalidRes.diagnostics());
+
+    StvnSourceOffsets offsets = StvnSourceOffsets.fromSource(invalidTelemetryDoc);
+    for (int i = 0; i < expectedTokens.size(); i++) {
+      StvnDiagnostic d = invalidRes.diagnostics().get(i);
+      assertEquals(Optional.of("E009"), d.canonicalCode());
+      assertEquals(Optional.of("ERR_INVALID_NUMERIC_LITERAL"), d.symbolicId());
+      assertEquals(expectedTokens.get(i), offsets.substringByCodePoints(d.startOffset(), d.endOffset()));
+      assertZeroCompilerJargon(d.message());
+    }
+
+    StvnValue.StvnTuple rootTuple = (StvnValue.StvnTuple) invalidRes.document().orElseThrow().payload().orElseThrow();
+    StvnValue.StvnSeq clockSeq = (StvnValue.StvnSeq) rootTuple.elements().get(0);
+    assertEquals(3, clockSeq.elements().size(), "M == N :Seq cardinality must be preserved via StvnErrorValue");
+  }
+
+  private static void assertIsolatedTurn3AstralFault(
+      String turn3Text,
+      String offendingToken,
+      String expectedCanonicalCode,
+      String expectedSymbolicId
+  ) {
+    String doc = "{\n  " + defsOnly
+        + "\n  :type :GameHistory\n"
+        + "  :body (\n"
+        + "    \"match-uuz-astral\" \"Paul Morphy ♟🚀\" \"Duke Karl ♜\"\n"
+        + "    [\n"
+        + "      " + VALID_TURN_1 + "\n"
+        + "      " + VALID_TURN_2 + "\n"
+        + "      " + turn3Text + "\n"
+        + "    ]\n"
+        + "    #None\n"
+        + "  )\n}";
+
+    StvnCompilationResult<StvnDocument> result =
+        StvnCompiler.compile(doc, "match_uuz_fault.stvn", StvnParserConfig.DEFAULT);
+    assertTrue(result.hasErrors(), "Expected compilation error for Turn 3 fault: " + turn3Text);
+    assertEquals(1, result.diagnostics().size(),
+        () -> "M == N sibling isolation violated; expected 1 diagnostic on Turn 3, found: " + result.diagnostics());
+
+    StvnDiagnostic diag = result.diagnostics().getFirst();
+    assertEquals(Optional.of(expectedCanonicalCode), diag.canonicalCode());
+    assertEquals(Optional.of(expectedSymbolicId), diag.symbolicId());
+
+    StvnSourceOffsets offsets = StvnSourceOffsets.fromSource(doc);
+    assertEquals(offendingToken, offsets.substringByCodePoints(diag.startOffset(), diag.endOffset()),
+        "Diagnostic USV [startOffset, endOffset) must pin exact offending literal after astral UTF-8 scalars");
+    assertZeroCompilerJargon(diag.message());
+
+    StvnValue.StvnTuple rootTuple = (StvnValue.StvnTuple) result.document().orElseThrow().payload().orElseThrow();
+    StvnValue.StvnSeq turnsSeq = (StvnValue.StvnSeq) rootTuple.elements().get(3);
+    assertEquals(3, turnsSeq.elements().size(), "GameHistory turns :Seq must preserve M == N (3 turns)");
   }
 
   private static void assertIsolatedTurn3Fault(

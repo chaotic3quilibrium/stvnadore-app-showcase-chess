@@ -2,7 +2,7 @@
 
 - **Document ID**: `STVN-GUIDE-CHESS-01`
 - **Status**: Reference Architecture & Performance Guide  
-- **Version**: 2.0.0
+- **Version**: 2.0.1
 - **Target Repository**: `stvnadore-app-showcase-chess`
 
 ---
@@ -58,7 +58,7 @@ xychart-beta
 
 ### Why STVN Binary Is 67.4% Smaller than Compact JSON (79.9% Smaller than Pretty JSON):
 * **Bit-Packed Coordinates & Ordinals**: `:Rank` (`4` bits), `:HalfmovesSincePawnOrCapture` (`7` bits), `:TurnNumber` (`10` bits), and `:File`/`:Color`/`:PieceRole` enum ordinals pack without JSON string or key overhead.
-* **Centipawn Evaluations**: Stored as 16-bit signed integers (`{ #size 16 } :Int`) instead of floating-point JSON numbers.
+* **Centipawn Evaluations**: Stored as 16-bit signed integers (`{ #size 16 } :Int`) instead of floating-point JSON numbers, enforcing the Universal Unsigned Zero Invariant (`0`, `0x0`, `0b0`, `0o0` valid; signed minus-zero `-0`, `-0x0`, `-0b0`, `-0o0` rejected at compile time with `E009` / `ERR_INVALID_NUMERIC_LITERAL`).
 * **Bounded Verbatim FEN Snapshots**: Each `:TurnState` carries a validated `:ForsythEdwardsNotation` (`{ #minSize 1 #maxSize 128 } :String`) board snapshot for O(1) random-access ply seeking alongside a 32-byte SHA-256 schema header and 4-byte CRC-32C trailer.
 * **Omits String Keys**: Field keys are mapped structurally by index offset rather than serialized as repetitive object keys.
 
@@ -78,7 +78,7 @@ Every `.stvn_b` bytecode payload emitted by `ChessBinaryCodec` embeds the 32-byt
 ```
 
 ### Protection Against Poisoned Payloads
-If an adversary mutates the schema definition, alters bit-width constraints, or injects malicious payloads, `StvnBinaryDecoder.open` detects the cryptographic hash mismatch at byte offset 6 and immediately halts deserialization with a `PoisonedRegistryPayloadException`. Under `stvnadore-core:2.0.0`, the root `:gaming/chess/GameHistory` wire SHA-256 digest is `2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a` and the flattened repository `.stvn_d` CAS SHA-256 digest is `0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d`, featuring 5-tier ordered metadata facets, discrete half-open intervals (`[1, 9)`, `[0, 101)`), bounded nominal strings, and strict zero-tab enforcement (`E001` / `ERR_TAB_CHARACTER_FORBIDDEN`).
+If an adversary mutates the schema definition, alters bit-width constraints, or injects malicious payloads, `StvnBinaryDecoder.open` detects the cryptographic hash mismatch at byte offset 6 and immediately halts deserialization with a `PoisonedRegistryPayloadException`. Under `stvnadore-core:2.0.1` and `stvnadore-repository:2.0.1`, the root `:gaming/chess/GameHistory` wire SHA-256 digest remains `2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a` and the flattened repository `.stvn_d` CAS SHA-256 digest remains `0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d`, featuring 5-tier ordered metadata facets, discrete half-open intervals (`[1, 9)`, `[0, 101)`), bounded nominal strings, Universal Unsigned Zero enforcement (`E009` / `ERR_INVALID_NUMERIC_LITERAL`), and strict zero-tab enforcement (`E001` / `ERR_TAB_CHARACTER_FORBIDDEN`).
 
 ```bash
 # Verify poisoned payload rejection via CLI:
