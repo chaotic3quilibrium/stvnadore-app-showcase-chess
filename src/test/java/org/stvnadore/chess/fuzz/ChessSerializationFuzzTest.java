@@ -20,7 +20,13 @@ import org.stvnadore.core.StvnDiagnostic;
 import org.stvnadore.core.StvnParserConfig;
 import org.stvnadore.core.StvnSourceOffsets;
 import org.stvnadore.core.StvnVocabulary;
+import org.stvnadore.core.binary.SchemaIdentityStrategy;
+import org.stvnadore.core.binary.StvnBinaryDecoder;
+import org.stvnadore.core.binary.StvnBinaryEncoder;
+import org.stvnadore.core.binary.StvnSchemaHasher;
 import org.stvnadore.core.ir.StvnDocument;
+import org.stvnadore.core.ir.StvnDocumentKind;
+import org.stvnadore.core.ir.StvnSchema;
 import org.stvnadore.core.ir.StvnValue;
 import org.stvnadore.core.validation.MalformedPayloadException;
 
@@ -387,6 +393,179 @@ public class ChessSerializationFuzzTest {
     StvnValue.StvnTuple rootTuple = (StvnValue.StvnTuple) invalidRes.document().orElseThrow().payload().orElseThrow();
     StvnValue.StvnSeq clockSeq = (StvnValue.StvnSeq) rootTuple.elements().get(0);
     assertEquals(3, clockSeq.elements().size(), "M == N :Seq cardinality must be preserved via StvnErrorValue");
+  }
+
+  @Test
+  @DisplayName("IEEE-754 & JSON Prelude Telemetry (Positive): 1-stem .stvn neural/Stockfish WDL, mate/pruned evaluations, browser JSON #NEGATIVE_ZERO, and bit-exact GPU NaN diagnostics compile under STRICT and round-trip 1:1 via Strategy 0x07")
+  void testChessEngineAndBrowserJsonPreludeTelemetryStrictCompilationAndStrategy0x07RoundTrip() {
+    String telemetryDocSource = String.join("\n",
+        "{",
+        "  :meta {",
+        "    #name \"chess_engine_telemetry\"",
+        "    #kind #BODY",
+        "  }",
+        "  :defs {",
+        "    :use [",
+        "      :org/stvnadore/prelude { #strip }",
+        "      :org/stvnadore/prelude/meta { #strip }",
+        "      :org/stvnadore/prelude/ieee754 { #strip }",
+        "      :org/stvnadore/prelude/ieee754/bits { #strip }",
+        "    ]",
+        "    :WdlDistribution :Tuple( :Probability :Probability :Probability )",
+        "    :EngineTelemetryEnvelope :Tuple(",
+        "      :StvnPosixId64",
+        "      :StvnDocumentKind",
+        "      :WdlDistribution",
+        "      :FiniteFloat32",
+        "      :Seq( :Ieee754Float32 )",
+        "      :Seq( :JsonRfc8259Float64 )",
+        "      :Seq( :Ieee754BitExact32 )",
+        "    )",
+        "  }",
+        "  :type :EngineTelemetryEnvelope",
+        "  :body (",
+        "    \"opera-game-1858-ply-33\"",
+        "    #BODY",
+        "    ( 0.985 0.015 0.0 )",
+        "    0.9425",
+        "    [ 1.25 0.0 #POSITIVE_INFINITY #NEGATIVE_INFINITY #NAN ]",
+        "    [ 0.0 -0.375 #NEGATIVE_ZERO 4.5 ]",
+        "    [",
+        "      0.875",
+        "      #NEGATIVE_ZERO",
+        "      #POSITIVE_INFINITY",
+        "      ( #QUIET_NAN #POSITIVE 0 )",
+        "      ( #SIGNALING_NAN #NEGATIVE 1 )",
+        "    ]",
+        "  )",
+        "}"
+    );
+
+    StvnCompilationResult<StvnDocument> compiled =
+        StvnCompiler.compile(telemetryDocSource, "chess_engine_telemetry.stvn", StvnParserConfig.STRICT);
+    assertTrue(compiled.isSuccess() && !compiled.hasErrors() && !compiled.hasWarnings(),
+        () -> "4-package Prelude chess telemetry .stvn must compile with 0 errors and 0 warnings under STRICT: "
+            + compiled.diagnostics());
+
+    StvnDocument origDoc = compiled.document().orElseThrow();
+    StvnSchema rootSchema = origDoc.requireRootType();
+    byte[] wireSha256 = StvnSchemaHasher.computeSha256(rootSchema);
+    assertEquals(32, wireSha256.length);
+
+    StvnBinaryEncoder encoder = new StvnBinaryEncoder(
+        true,
+        new SchemaIdentityStrategy.ExplicitSha256(wireSha256),
+        true
+    );
+    ByteBuffer wireBuffer = encoder.encode(origDoc);
+    assertEquals((byte) 0x87, wireBuffer.get(4), "Strategy 0x07 + CRC-32C control byte must equal 0x87");
+
+    StvnDocument decodedDoc = StvnBinaryDecoder.decodeDocument(wireBuffer.duplicate(), rootSchema);
+    assertEquals(origDoc.payload(), decodedDoc.payload(),
+        "Strategy 0x07 binary decode must preserve 1:1 WDL, mate/pruned, JSON #NEGATIVE_ZERO, and bit-exact NaN IR values");
+    assertEquals(Optional.of("chess_engine_telemetry"), decodedDoc.requireMeta().name());
+    assertEquals(Optional.of(StvnDocumentKind.BODY), decodedDoc.requireMeta().kind());
+  }
+
+  @Test
+  @DisplayName("IEEE-754 & JSON Prelude Telemetry (Negative): #NAN on :JsonRfc8259Float64 (E012), 0 payload on (#SIGNALING_NAN #POSITIVE 0) (E012), raw -0.0 (E009), and direct-package :use child isolation (E030) fail closed with astral USV pinning")
+  void testChessEngineAndBrowserJsonPreludeNegativeCompileTimeBoundaries() {
+    // 1. #NAN rejected on browser :JsonRfc8259Float64 with E012 / ERR_CONSTRAINT_VIOLATION and M == N sibling isolation
+    String browserJsonNanDoc = String.join("\n",
+        "{",
+        "  // ♟🚀 Astral chess browser JSON telemetry USV sentinel",
+        "  :defs {",
+        "    :use [ :org/stvnadore/prelude/ieee754 { #strip } ]",
+        "  }",
+        "  :type :Seq( :JsonRfc8259Float64 )",
+        "  :body [ 0.25 #NEGATIVE_ZERO #NAN ]",
+        "}"
+    );
+    StvnCompilationResult<StvnDocument> jsonNanRes =
+        StvnCompiler.compile(browserJsonNanDoc, "browser_json_nan.stvn", StvnParserConfig.DEFAULT);
+    assertTrue(jsonNanRes.hasErrors());
+    assertEquals(1, jsonNanRes.diagnostics().size(), () -> "Expected single E012: " + jsonNanRes.diagnostics());
+    StvnDiagnostic dJsonNan = jsonNanRes.diagnostics().getFirst();
+    assertEquals(Optional.of("E012"), dJsonNan.canonicalCode());
+    assertEquals(Optional.of("ERR_CONSTRAINT_VIOLATION"), dJsonNan.symbolicId());
+    assertEquals("#NAN", StvnSourceOffsets.fromSource(browserJsonNanDoc)
+        .substringByCodePoints(dJsonNan.startOffset(), dJsonNan.endOffset()));
+    assertZeroCompilerJargon(dJsonNan.message());
+    assertEquals(3, ((StvnValue.StvnSeq) jsonNanRes.document().orElseThrow().requirePayload()).elements().size());
+
+    // 2. 0 payload rejected on (#SIGNALING_NAN #POSITIVE 0) inside :Ieee754BitExact32 with E012 / ERR_CONSTRAINT_VIOLATION
+    String zeroSnanPayloadDoc = String.join("\n",
+        "{",
+        "  // ♟🚀 Astral GPU NaN register USV sentinel",
+        "  :defs {",
+        "    :use [ :org/stvnadore/prelude/ieee754/bits { #strip } ]",
+        "  }",
+        "  :type :Seq( :Ieee754BitExact32 )",
+        "  :body [ ( #QUIET_NAN #POSITIVE 0 ) ( #SIGNALING_NAN #POSITIVE 0 ) ]",
+        "}"
+    );
+    StvnCompilationResult<StvnDocument> snanRes =
+        StvnCompiler.compile(zeroSnanPayloadDoc, "gpu_snan_zero.stvn", StvnParserConfig.DEFAULT);
+    assertTrue(snanRes.hasErrors());
+    assertEquals(1, snanRes.diagnostics().size(), () -> "Expected single E012 on sNaN 0 payload: " + snanRes.diagnostics());
+    StvnDiagnostic dSnan = snanRes.diagnostics().getFirst();
+    assertEquals(Optional.of("E012"), dSnan.canonicalCode());
+    assertEquals(Optional.of("ERR_CONSTRAINT_VIOLATION"), dSnan.symbolicId());
+    assertEquals("0", StvnSourceOffsets.fromSource(zeroSnanPayloadDoc)
+        .substringByCodePoints(dSnan.startOffset(), dSnan.endOffset()));
+    assertTrue(dSnan.message().contains("SignalingNanPayload32"));
+    assertZeroCompilerJargon(dSnan.message());
+    assertEquals(2, ((StvnValue.StvnSeq) snanRes.document().orElseThrow().requirePayload()).elements().size());
+
+    // 3. Raw -0.0 rejected across :Probability, :JsonRfc8259Float64, and :Ieee754Float32 with E009 / ERR_INVALID_NUMERIC_LITERAL
+    String rawNegZeroDoc = String.join("\n",
+        "{",
+        "  // ♟🚀 Astral minus-zero float USV sentinel",
+        "  :defs {",
+        "    :use [",
+        "      :org/stvnadore/prelude { #strip }",
+        "      :org/stvnadore/prelude/ieee754 { #strip }",
+        "    ]",
+        "  }",
+        "  :type :Tuple( :Probability :JsonRfc8259Float64 :Ieee754Float32 )",
+        "  :body ( -0.0 -0.0 -0.0 )",
+        "}"
+    );
+    StvnCompilationResult<StvnDocument> negZeroRes =
+        StvnCompiler.compile(rawNegZeroDoc, "raw_neg_zero_float.stvn", StvnParserConfig.DEFAULT);
+    assertTrue(negZeroRes.hasErrors());
+    assertEquals(3, negZeroRes.diagnostics().size(), () -> "Expected 3 isolated E009 diagnostics: " + negZeroRes.diagnostics());
+    StvnSourceOffsets negZeroOffsets = StvnSourceOffsets.fromSource(rawNegZeroDoc);
+    for (StvnDiagnostic dNeg : negZeroRes.diagnostics()) {
+      assertEquals(Optional.of("E009"), dNeg.canonicalCode());
+      assertEquals(Optional.of("ERR_INVALID_NUMERIC_LITERAL"), dNeg.symbolicId());
+      assertEquals("-0.0", negZeroOffsets.substringByCodePoints(dNeg.startOffset(), dNeg.endOffset()));
+      assertZeroCompilerJargon(dNeg.message());
+    }
+
+    // 4. Direct-package :use [ :org/stvnadore/prelude/ieee754 { #strip } ] isolates child :Ieee754BitExact32 (E030 / UNDEFINED_TYPE)
+    String childPackageIsolationDoc = String.join("\n",
+        "{",
+        "  // ♟🚀 Astral Guard 1 direct-package :use isolation sentinel",
+        "  :defs {",
+        "    :use [ :org/stvnadore/prelude/ieee754 { #strip } ]",
+        "    :OkVariation :Ieee754Float32",
+        "    :IsolatedChildBits :Ieee754BitExact32",
+        "  }",
+        "  :type :OkVariation",
+        "  :body 0.5",
+        "}"
+    );
+    StvnCompilationResult<StvnDocument> isolationRes =
+        StvnCompiler.compile(childPackageIsolationDoc, "ieee754_child_isolation.stvn", StvnParserConfig.DEFAULT);
+    assertTrue(isolationRes.hasErrors());
+    assertEquals(1, isolationRes.diagnostics().size(), () -> "Expected single E030: " + isolationRes.diagnostics());
+    StvnDiagnostic dIso = isolationRes.diagnostics().getFirst();
+    assertEquals(Optional.of("E030"), dIso.canonicalCode());
+    assertEquals(Optional.of("UNDEFINED_TYPE"), dIso.symbolicId());
+    assertEquals(":Ieee754BitExact32", StvnSourceOffsets.fromSource(childPackageIsolationDoc)
+        .substringByCodePoints(dIso.startOffset(), dIso.endOffset()));
+    assertZeroCompilerJargon(dIso.message());
   }
 
   private static void assertIsolatedTurn3AstralFault(

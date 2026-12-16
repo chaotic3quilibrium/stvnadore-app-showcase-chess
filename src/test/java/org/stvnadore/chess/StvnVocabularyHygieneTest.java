@@ -1,27 +1,33 @@
 package org.stvnadore.chess;
 
+import org.jspecify.annotations.NullMarked;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.stvnadore.core.StvnVocabulary;
+import org.stvnadore.core.stdlib.StvnPrelude;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Automated source-level and documentation-level hygiene gate enforcing {@link StvnVocabulary}
- * single-source-of-truth compliance, zero invented or purged 1.x type literals, and Mermaid
- * diagram syntax compliance across {@code ij_stvnadore_example_chess}.
+ * and {@link StvnPrelude} single-source-of-truth compliance, zero invented or purged 1.x type
+ * literals, and Mermaid diagram syntax compliance across {@code ij_stvnadore_example_chess}.
  */
+@NullMarked
 class StvnVocabularyHygieneTest {
 
   private static final Path MAIN_JAVA_ROOT = Path.of("src/main/java/org/stvnadore/chess");
@@ -30,89 +36,97 @@ class StvnVocabularyHygieneTest {
   private static final Path DOCS_ROOT = Path.of("docs");
 
   /**
-   * Exact STVN vocabulary string literals that must never be hardcoded in production Java files
-   * outside {@link StvnVocabulary}.
+   * Exact STVN vocabulary and 4-package ({@code 55}-symbol) Standard Library Prelude string
+   * literals that must never be hardcoded in production Java files outside {@link StvnVocabulary}.
    */
-  private static final Set<String> FORBIDDEN_EXACT_STRING_LITERALS = Set.of(
-      // Built-in types
-      StvnVocabulary.TYPE_BOOLEAN,
-      StvnVocabulary.TYPE_INT,
-      StvnVocabulary.TYPE_FLOAT,
-      StvnVocabulary.TYPE_STRING,
-      StvnVocabulary.TYPE_TIME_EPOCH,
-      StvnVocabulary.TYPE_DATE_TIME,
-      StvnVocabulary.TYPE_SEQ,
-      StvnVocabulary.TYPE_SET,
-      StvnVocabulary.TYPE_MAP,
-      StvnVocabulary.TYPE_TUPLE,
-      StvnVocabulary.TYPE_OPTION,
-      StvnVocabulary.TYPE_EITHER,
-      StvnVocabulary.TYPE_UNION,
-      StvnVocabulary.TYPE_ENUM,
-      ":MapEntry",
-      // Document & module keywords
-      StvnVocabulary.KEYWORD_META,
-      StvnVocabulary.KEYWORD_DEFS,
-      StvnVocabulary.KEYWORD_TYPE,
-      StvnVocabulary.KEYWORD_BODY,
-      StvnVocabulary.KEYWORD_INCLUDE,
-      StvnVocabulary.KEYWORD_PACKAGE,
-      StvnVocabulary.KEYWORD_USE,
-      // Facet keywords
-      StvnVocabulary.FACET_KW_UNSIGNED,
-      StvnVocabulary.FACET_KW_EXACT,
-      StvnVocabulary.FACET_KW_INVERTIBLE,
-      StvnVocabulary.FACET_KW_PRESERVE_INDENT,
-      StvnVocabulary.FACET_KW_OFFSET,
-      StvnVocabulary.FACET_KW_ZONED,
-      StvnVocabulary.FACET_KW_AUDITED,
-      StvnVocabulary.FACET_KW_EQUATABLE,
-      StvnVocabulary.FACET_KW_COMPARABLE,
-      StvnVocabulary.FACET_KW_SCALE_S,
-      StvnVocabulary.FACET_KW_SCALE_MS,
-      StvnVocabulary.FACET_KW_SCALE_US,
-      StvnVocabulary.FACET_KW_SCALE_NS,
-      StvnVocabulary.FACET_KW_SIZE,
-      StvnVocabulary.FACET_KW_MIN_SIZE,
-      StvnVocabulary.FACET_KW_MAX_SIZE,
-      StvnVocabulary.FACET_KW_MIN_INCL,
-      StvnVocabulary.FACET_KW_MIN_EXCL,
-      StvnVocabulary.FACET_KW_MAX_EXCL,
-      StvnVocabulary.FACET_KW_MAX_INCL,
-      StvnVocabulary.FACET_KW_REGEX,
-      StvnVocabulary.FACET_KW_FILTER_INCL,
-      StvnVocabulary.FACET_KW_FILTER_EXCL,
-      StvnVocabulary.FACET_KW_STRIP,
-      StvnVocabulary.FACET_KW_META_NAME,
-      StvnVocabulary.FACET_KW_META_DOMAIN,
-      StvnVocabulary.FACET_KW_META_KIND,
-      // Document kind symbols
-      StvnVocabulary.KIND_KW_BODY,
-      StvnVocabulary.KIND_KW_DEFS,
-      StvnVocabulary.KIND_KW_BODY_INCLUDE,
-      StvnVocabulary.KIND_KW_DEFS_INCLUDE,
-      // Built-in constant & wrapper symbols
-      StvnVocabulary.VAL_TRUE,
-      StvnVocabulary.VAL_FALSE,
-      StvnVocabulary.VAL_TRUE_SHORT,
-      StvnVocabulary.VAL_FALSE_SHORT,
-      StvnVocabulary.VAL_SOME,
-      StvnVocabulary.VAL_NONE,
-      StvnVocabulary.VAL_SOME_SHORT,
-      StvnVocabulary.VAL_NONE_SHORT,
-      StvnVocabulary.VAL_LEFT,
-      StvnVocabulary.VAL_RIGHT,
-      StvnVocabulary.VAL_LEFT_SHORT,
-      StvnVocabulary.VAL_RIGHT_SHORT,
-      // Special float literals
-      StvnVocabulary.LITERAL_NAN,
-      StvnVocabulary.LITERAL_POS_INFINITY,
-      StvnVocabulary.LITERAL_NEG_INFINITY,
-      StvnVocabulary.LITERAL_NEG_ZERO,
-      // Sigils
-      StvnVocabulary.SIGIL_TYPIC,
-      StvnVocabulary.SIGIL_VALUE
-  );
+  private static final Set<String> FORBIDDEN_EXACT_STRING_LITERALS = buildForbiddenExactStringLiterals();
+
+  private static Set<String> buildForbiddenExactStringLiterals() {
+    Set<String> forbidden = new LinkedHashSet<>(Set.of(
+        // Built-in types
+        StvnVocabulary.TYPE_BOOLEAN,
+        StvnVocabulary.TYPE_INT,
+        StvnVocabulary.TYPE_FLOAT,
+        StvnVocabulary.TYPE_STRING,
+        StvnVocabulary.TYPE_TIME_EPOCH,
+        StvnVocabulary.TYPE_DATE_TIME,
+        StvnVocabulary.TYPE_SEQ,
+        StvnVocabulary.TYPE_SET,
+        StvnVocabulary.TYPE_MAP,
+        StvnVocabulary.TYPE_TUPLE,
+        StvnVocabulary.TYPE_OPTION,
+        StvnVocabulary.TYPE_EITHER,
+        StvnVocabulary.TYPE_UNION,
+        StvnVocabulary.TYPE_ENUM,
+        ":MapEntry",
+        // Document & module keywords
+        StvnVocabulary.KEYWORD_META,
+        StvnVocabulary.KEYWORD_DEFS,
+        StvnVocabulary.KEYWORD_TYPE,
+        StvnVocabulary.KEYWORD_BODY,
+        StvnVocabulary.KEYWORD_INCLUDE,
+        StvnVocabulary.KEYWORD_PACKAGE,
+        StvnVocabulary.KEYWORD_USE,
+        // Facet keywords
+        StvnVocabulary.FACET_KW_UNSIGNED,
+        StvnVocabulary.FACET_KW_EXACT,
+        StvnVocabulary.FACET_KW_INVERTIBLE,
+        StvnVocabulary.FACET_KW_PRESERVE_INDENT,
+        StvnVocabulary.FACET_KW_OFFSET,
+        StvnVocabulary.FACET_KW_ZONED,
+        StvnVocabulary.FACET_KW_AUDITED,
+        StvnVocabulary.FACET_KW_EQUATABLE,
+        StvnVocabulary.FACET_KW_COMPARABLE,
+        StvnVocabulary.FACET_KW_SCALE_S,
+        StvnVocabulary.FACET_KW_SCALE_MS,
+        StvnVocabulary.FACET_KW_SCALE_US,
+        StvnVocabulary.FACET_KW_SCALE_NS,
+        StvnVocabulary.FACET_KW_SIZE,
+        StvnVocabulary.FACET_KW_MIN_SIZE,
+        StvnVocabulary.FACET_KW_MAX_SIZE,
+        StvnVocabulary.FACET_KW_MIN_INCL,
+        StvnVocabulary.FACET_KW_MIN_EXCL,
+        StvnVocabulary.FACET_KW_MAX_EXCL,
+        StvnVocabulary.FACET_KW_MAX_INCL,
+        StvnVocabulary.FACET_KW_REGEX,
+        StvnVocabulary.FACET_KW_FILTER_INCL,
+        StvnVocabulary.FACET_KW_FILTER_EXCL,
+        StvnVocabulary.FACET_KW_STRIP,
+        StvnVocabulary.FACET_KW_META_NAME,
+        StvnVocabulary.FACET_KW_META_DOMAIN,
+        StvnVocabulary.FACET_KW_META_KIND,
+        // Document kind symbols
+        StvnVocabulary.KIND_KW_BODY,
+        StvnVocabulary.KIND_KW_DEFS,
+        StvnVocabulary.KIND_KW_BODY_INCLUDE,
+        StvnVocabulary.KIND_KW_DEFS_INCLUDE,
+        // Built-in constant & wrapper symbols
+        StvnVocabulary.VAL_TRUE,
+        StvnVocabulary.VAL_FALSE,
+        StvnVocabulary.VAL_TRUE_SHORT,
+        StvnVocabulary.VAL_FALSE_SHORT,
+        StvnVocabulary.VAL_SOME,
+        StvnVocabulary.VAL_NONE,
+        StvnVocabulary.VAL_SOME_SHORT,
+        StvnVocabulary.VAL_NONE_SHORT,
+        StvnVocabulary.VAL_LEFT,
+        StvnVocabulary.VAL_RIGHT,
+        StvnVocabulary.VAL_LEFT_SHORT,
+        StvnVocabulary.VAL_RIGHT_SHORT,
+        // Special float literals
+        StvnVocabulary.LITERAL_NAN,
+        StvnVocabulary.LITERAL_POS_INFINITY,
+        StvnVocabulary.LITERAL_NEG_INFINITY,
+        StvnVocabulary.LITERAL_NEG_ZERO,
+        // Sigils
+        StvnVocabulary.SIGIL_TYPIC,
+        StvnVocabulary.SIGIL_VALUE
+    ));
+    forbidden.addAll(StvnPrelude.declaredPreludePackages());
+    forbidden.addAll(StvnPrelude.preludeCatalog().nominalTypes().keySet());
+    forbidden.addAll(StvnPrelude.preludeCatalog().constants().keySet());
+    return Collections.unmodifiableSet(forbidden);
+  }
 
   /**
    * Regex matching invented non-spec type names (:Value, :Any, :Record, :Product, :MapEntry)
@@ -136,7 +150,21 @@ class StvnVocabularyHygieneTest {
   @Test
   @DisplayName("TC-HYGIENE-01: Zero hardcoded STVN vocabulary string literals in src/main/java")
   void zeroHardcodedStvnVocabularyStringLiteralsInMainSource() throws IOException {
+    assertEquals(4, StvnPrelude.declaredPreludePackages().size());
+    assertEquals(47, StvnPrelude.preludeCatalog().nominalTypes().size());
+    assertEquals(8, StvnPrelude.preludeCatalog().constants().size());
     assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.contains(StvnVocabulary.SIGIL_TYPIC));
+    assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.contains(StvnVocabulary.PRELUDE_PACKAGE));
+    assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.contains(StvnVocabulary.PRELUDE_META_PACKAGE));
+    assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.contains(StvnVocabulary.PRELUDE_IEEE754_PACKAGE));
+    assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.contains(StvnVocabulary.PRELUDE_IEEE754_BITS_PACKAGE));
+    assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.contains(StvnVocabulary.PRELUDE_TYPE_FINITE_FLOAT32));
+    assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.contains(StvnVocabulary.PRELUDE_TYPE_IEEE754_FLOAT32));
+    assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.contains(StvnVocabulary.PRELUDE_TYPE_JSON_RFC8259_FLOAT64));
+    assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.contains(StvnVocabulary.PRELUDE_TYPE_IEEE754_BIT_EXACT32));
+    assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.contains(StvnVocabulary.PRELUDE_TYPE_IEEE754_BIT_EXACT64));
+    assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.containsAll(StvnPrelude.preludeCatalog().nominalTypes().keySet()));
+    assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.containsAll(StvnPrelude.preludeCatalog().constants().keySet()));
     List<String> violations = new ArrayList<>();
 
     try (Stream<Path> paths = Files.walk(MAIN_JAVA_ROOT)) {
