@@ -2,6 +2,8 @@ package org.stvnadore.chess.integration;
 
 import io.javalin.Javalin;
 import org.h2.jdbcx.JdbcDataSource;
+import org.jspecify.annotations.NullMarked;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -13,9 +15,17 @@ import org.stvnadore.chess.client.ChessSchemaRegistryClient;
 import org.stvnadore.chess.client.PublishResultDto;
 import org.stvnadore.chess.codec.ChessBinaryCodec;
 import org.stvnadore.chess.domain.GameHistory;
+import org.stvnadore.core.StvnCompilationResult;
+import org.stvnadore.core.StvnCompiler;
+import org.stvnadore.core.StvnParserConfig;
+import org.stvnadore.core.StvnSchemaFlattener;
+import org.stvnadore.core.binary.SchemaIdentityStrategy;
 import org.stvnadore.core.binary.StvnBinaryDecoder;
+import org.stvnadore.core.binary.StvnSchemaHasher;
 import org.stvnadore.core.binary.exceptions.PoisonedRegistryPayloadException;
 import org.stvnadore.core.binary.readers.StvnTupleReader;
+import org.stvnadore.core.ir.StvnDocument;
+import org.stvnadore.core.ir.StvnSchema;
 import org.stvnadore.repository.SimpleSchemaRepositoryEngine;
 import org.stvnadore.repository.edge.SchemaPublishHandler;
 import org.stvnadore.repository.infrastructure.ConcurrentHashMapCache;
@@ -28,10 +38,20 @@ import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.security.MessageDigest;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.util.HexFormat;
+import java.util.LinkedHashSet;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+@NullMarked
 @DisplayName("Real-Repository E2E Integration: Publish .stvn_d & .stvn_bd, 2/64 CAS Fetch, and Strategy 0x07 Opera Game Wire Parity")
 public class ChessE2EIntegrationTest {
 
@@ -40,13 +60,14 @@ public class ChessE2EIntegrationTest {
   private static final String EXPECTED_REPO_CAS_SHA256 =
       "0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d";
 
-  private static String schemaContent;
+  private static String schemaContent = "";
 
   @TempDir
-  Path tempCasDir;
+  Path tempCasDir = Path.of(".");
 
-  private Javalin app;
-  private String baseUrl;
+  private @Nullable JdbcDataSource dataSource;
+  private @Nullable Javalin app;
+  private String baseUrl = "";
 
   @BeforeAll
   static void loadCanonicalSchema() throws Exception {
@@ -58,20 +79,22 @@ public class ChessE2EIntegrationTest {
 
   @BeforeEach
   void startRealRepositoryServer() {
-    JdbcDataSource dataSource = new JdbcDataSource();
-    dataSource.setURL("jdbc:h2:mem:chess_e2e_repo_" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
-    DatabaseInitializer.initialize(dataSource, true);
+    JdbcDataSource h2DataSource = new JdbcDataSource();
+    h2DataSource.setURL("jdbc:h2:mem:chess_e2e_repo_" + UUID.randomUUID() + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1");
+    DatabaseInitializer.initialize(h2DataSource, true);
+    this.dataSource = h2DataSource;
 
     FileSystemCasStorage casStorage = new FileSystemCasStorage(tempCasDir);
-    JdbcIndexRepository indexRepository = new JdbcIndexRepository(dataSource);
+    JdbcIndexRepository indexRepository = new JdbcIndexRepository(h2DataSource);
     ConcurrentHashMapCache catalogCache = new ConcurrentHashMapCache();
     SimpleSchemaRepositoryEngine engine = new SimpleSchemaRepositoryEngine(casStorage, indexRepository, catalogCache);
     SchemaPublishHandler handler = new SchemaPublishHandler(engine, casStorage);
 
-    app = Javalin.create();
-    handler.configureRoutes(app);
-    app.start(0);
-    baseUrl = "http://localhost:" + app.port();
+    Javalin server = Javalin.create();
+    handler.configureRoutes(server);
+    server.start(0);
+    this.app = server;
+    this.baseUrl = "http://localhost:" + server.port();
   }
 
   @AfterEach
@@ -174,5 +197,128 @@ public class ChessE2EIntegrationTest {
     GameHistory operaGame = ChessWireBenchmarker.getOperaGame();
     ByteBuffer encodedOpera = binHydratedCodec.encode(operaGame);
     assertEquals(operaGame, localCodec.decode(encodedOpera));
+  }
+
+  @Test
+  @DisplayName("Prelude Telemetry Schema E2E: Publish companion chess_engine_telemetry.gaming.stvn_d via ChessSchemaRegistryClient, verify 6 non-Prelude H2 symbol rows, and fetch back in both application/stvn and Strategy 0x08 application/stvn-bin (.stvn_bd) formats with 0 errors")
+  void testCompanionEngineTelemetryPreludeSchemaPublicationAndDualFormatFetch() throws Exception {
+    ChessSchemaRegistryClient client = new ChessSchemaRegistryClient(baseUrl);
+
+    String telemetrySchemaName = "chess_engine_telemetry.gaming.stvn_d";
+    String telemetrySchemaSource = String.join("\n",
+        "{",
+        "  :meta {",
+        "    #name \"chess_engine_telemetry\"",
+        "    #domain \"gaming\"",
+        "    #kind #DEFS",
+        "  }",
+        "  :defs {",
+        "    :use [",
+        "      :org/stvnadore/prelude { #strip }",
+        "      :org/stvnadore/prelude/meta { #strip }",
+        "      :org/stvnadore/prelude/ieee754 { #strip }",
+        "      :org/stvnadore/prelude/ieee754/bits { #strip }",
+        "    ]",
+        "    :WdlTriplet              :Tuple( :Probability :Probability :Probability )",
+        "    :NeuralValueEvaluation   :FiniteFloat32",
+        "    :StockfishVariationScore :Ieee754Float32",
+        "    :BrowserTelemetryDelta   :JsonRfc8259Float64",
+        "    :GpuInferenceRegister    :Ieee754BitExact32",
+        "    :ChessEngineTelemetry    :Tuple(",
+        "      :StvnPosixId64",
+        "      :WdlTriplet",
+        "      :NeuralValueEvaluation",
+        "      :Seq( :StockfishVariationScore )",
+        "      :Seq( :BrowserTelemetryDelta )",
+        "      :Seq( :GpuInferenceRegister )",
+        "    )",
+        "  }",
+        "}"
+    );
+
+    PublishResultDto publishResult = client.publishSchema(telemetrySchemaName, telemetrySchemaSource);
+    assertNotNull(publishResult);
+    assertEquals(telemetrySchemaName, publishResult.schemaName());
+    assertEquals("gaming", publishResult.domain());
+    assertEquals(0, publishResult.warningsCount());
+
+    String expectedFlattened = StvnSchemaFlattener.flatten(
+        Map.of(telemetrySchemaName, telemetrySchemaSource),
+        telemetrySchemaName
+    );
+    String expectedCasHash = HexFormat.of().formatHex(
+        MessageDigest.getInstance("SHA-256").digest(expectedFlattened.getBytes(StandardCharsets.UTF_8))
+    );
+    assertEquals(expectedCasHash, publishResult.casHash());
+
+    Path casShardPath = tempCasDir
+        .resolve(publishResult.casHash().substring(0, 2))
+        .resolve(publishResult.casHash() + ".stvn_cas.stvn");
+    assertTrue(Files.isRegularFile(casShardPath), "2/64 .stvn_cas.stvn shard must exist for telemetry schema");
+
+    // Guard 2: Verify live H2 schema_symbol_catalog persists strictly the 6 user TYPE rows and 0 Prelude symbols
+    JdbcDataSource liveDataSource = Objects.requireNonNull(this.dataSource, "H2 dataSource must be initialized");
+    Set<String> persistedTypeFqnis = new LinkedHashSet<>();
+    try (Connection conn = liveDataSource.getConnection()) {
+      try (PreparedStatement ps = conn.prepareStatement(
+          "SELECT symbol_fqni, symbol_category FROM schema_symbol_catalog WHERE schema_name = ? ORDER BY symbol_fqni")) {
+        ps.setString(1, telemetrySchemaName);
+        try (ResultSet rs = ps.executeQuery()) {
+          while (rs.next()) {
+            String fqni = rs.getString(1);
+            String category = rs.getString(2);
+            assertEquals("TYPE", category, "Expected TYPE symbol_category for " + fqni);
+            assertFalse(fqni.startsWith(":org/stvnadore/prelude") || fqni.startsWith("#org/stvnadore/prelude"),
+                "Standard Library Prelude symbol leaked into schema_symbol_catalog: " + fqni);
+            persistedTypeFqnis.add(fqni);
+          }
+        }
+      }
+      try (PreparedStatement psPrelude = conn.prepareStatement(
+          "SELECT COUNT(*) FROM schema_symbol_catalog WHERE symbol_fqni LIKE ':org/stvnadore/prelude%' OR symbol_fqni LIKE '#org/stvnadore/prelude%'");
+           ResultSet rsPrelude = psPrelude.executeQuery()) {
+        assertTrue(rsPrelude.next());
+        assertEquals(0, rsPrelude.getInt(1), "Zero Prelude symbols may exist in schema_symbol_catalog");
+      }
+    }
+    assertEquals(
+        Set.of(
+            ":WdlTriplet",
+            ":NeuralValueEvaluation",
+            ":StockfishVariationScore",
+            ":BrowserTelemetryDelta",
+            ":GpuInferenceRegister",
+            ":ChessEngineTelemetry"
+        ),
+        persistedTypeFqnis,
+        "schema_symbol_catalog must contain strictly the 6 user-declared telemetry TYPE symbols"
+    );
+
+    // 1. Fetch canonical textual schema (Accept: application/stvn) and verify STRICT compilation
+    String fetchedStvnText = client.fetchSchemaByCasHash(publishResult.casHash());
+    StvnCompilationResult<StvnDocument> compiledText =
+        StvnCompiler.compile(fetchedStvnText, telemetrySchemaName, StvnParserConfig.STRICT);
+    assertTrue(compiledText.isSuccess() && !compiledText.hasErrors() && !compiledText.hasWarnings(),
+        () -> "Fetched application/stvn telemetry schema failed STRICT compilation: " + compiledText.diagnostics());
+    StvnSchema textTelemetryRoot = compiledText.document().orElseThrow()
+        .defs().findType(":ChessEngineTelemetry").orElseThrow();
+
+    // 2. Fetch Strategy 0x08 binary .stvn_bd envelope (Accept: application/stvn-bin) and verify 0 errors & wire digest parity
+    byte[] fetchedBdBytes = client.fetchBinarySchemaByCasHash(publishResult.casHash());
+    assertTrue(fetchedBdBytes.length > 20);
+    assertEquals((byte) 0x88, fetchedBdBytes[4], "Negotiated .stvn_bd Byte 4 must equal 0x88 (CRC-32C | Strategy 0x08)");
+
+    var rootPtr = StvnBinaryDecoder.open(ByteBuffer.wrap(fetchedBdBytes));
+    assertInstanceOf(SchemaIdentityStrategy.SelfDescribingSchema.class, rootPtr.context().identityStrategy().orElseThrow());
+
+    StvnCompilationResult<StvnDocument> compiledBinary =
+        StvnCompiler.compile(fetchedBdBytes, "chess_engine_telemetry.gaming.stvn_bd", StvnParserConfig.STRICT);
+    assertTrue(compiledBinary.isSuccess() && !compiledBinary.hasErrors() && !compiledBinary.hasWarnings(),
+        () -> "Fetched application/stvn-bin (.stvn_bd) telemetry schema failed STRICT compilation: " + compiledBinary.diagnostics());
+    StvnSchema binaryTelemetryRoot = compiledBinary.document().orElseThrow()
+        .defs().findType(":ChessEngineTelemetry").orElseThrow();
+
+    assertArrayEquals(StvnSchemaHasher.computeSha256(textTelemetryRoot), StvnSchemaHasher.computeSha256(binaryTelemetryRoot),
+        "Root :ChessEngineTelemetry wire SHA-256 must match 1:1 across application/stvn and application/stvn-bin CAS fetches");
   }
 }

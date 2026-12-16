@@ -61,6 +61,7 @@ xychart-beta
 * **Centipawn Evaluations**: Stored as 16-bit signed integers (`{ #size 16 } :Int`) instead of floating-point JSON numbers, enforcing the Universal Unsigned Zero Invariant (`0`, `0x0`, `0b0`, `0o0` valid; signed minus-zero `-0`, `-0x0`, `-0b0`, `-0o0` rejected at compile time with `E009` / `ERR_INVALID_NUMERIC_LITERAL`).
 * **Bounded Verbatim FEN Snapshots**: Each `:TurnState` carries a validated `:ForsythEdwardsNotation` (`{ #minSize 1 #maxSize 128 } :String`) board snapshot for O(1) random-access ply seeking alongside a 32-byte SHA-256 schema header and 4-byte CRC-32C trailer.
 * **Omits String Keys**: Field keys are mapped structurally by index offset rather than serialized as repetitive object keys.
+* **Companion Neural Engine & Browser JSON Telemetry (`55`-Symbol Prelude)**: Auxiliary analysis pipelines import the 4-package STVN 2.0.1 Standard Library Prelude (`:org/stvnadore/prelude`, `:org/stvnadore/prelude/meta`, `:org/stvnadore/prelude/ieee754`, `:org/stvnadore/prelude/ieee754/bits`) to encode `[0.0, 1.0]` WDL scores (`:Probability`), forced-mate / pruned-search sentinels (`:FiniteFloat32`, `:Ieee754Float32`), RFC 8259 browser JSON telemetry (`:JsonRfc8259Float64` with explicit `#NEGATIVE_ZERO` and compile-time `#NAN` rejection via `E012`), and GPU NaN register payloads (`:Ieee754BitExact32`) while keeping `chess_turn.gaming.stvn_d` 100% invariant.
 
 ---
 

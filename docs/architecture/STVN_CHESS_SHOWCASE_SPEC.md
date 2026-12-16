@@ -36,8 +36,8 @@ flowchart LR
 ### 1.2 Multi-Tier Integration Architecture
 
 The showcase integrates three ecosystem layers synchronized at baseline `2.0.1` with 100% SHA-256 wire and 2/64 CAS digest compatibility across `2.0.0` and `2.0.1`:
-- **Core SDK Tier (`stvnadore-core:2.0.1`):** Supplies `StvnCompiler`, `StvnMapper`, `StvnSchemaFlattener`, `StvnSchemaHasher`, `StvnBinaryEncoder`, `StvnBinaryDecoder`, and pure `org.stvnadore.core.ir.*` records enforcing the Universal Unsigned Zero & Finite Numeric Domain Invariant (`E009` / `ERR_INVALID_NUMERIC_LITERAL`).
-- **Repository Registry Tier (`stvnadore-repository:2.0.1`):** Provides 2/64 Content-Addressable Storage (CAS), enforces the Nominal Bijectivity Invariant ($1:1$ Law) via `version_catalog`, and rejects schemas containing prohibited minus-zero bounds or `#CONST` values at HTTP `422` ingress (`E009`).
+- **Core SDK Tier (`stvnadore-core:2.0.1`):** Supplies `StvnCompiler`, `StvnMapper`, `StvnSchemaFlattener`, `StvnSchemaHasher`, `StvnBinaryEncoder`, `StvnBinaryDecoder`, the 4-package (`55`-symbol: `47` nominal types and `8` `#CONST`s) Standard Library Prelude (`StvnPrelude`), and pure `org.stvnadore.core.ir.*` records enforcing the Universal Unsigned Zero & Finite Numeric Domain Invariant (`E009` / `ERR_INVALID_NUMERIC_LITERAL`).
+- **Repository Registry Tier (`stvnadore-repository:2.0.1`):** Provides 2/64 Content-Addressable Storage (CAS), enforces the Nominal Bijectivity Invariant ($1:1$ Law) and non-Prelude symbol projection via `version_catalog` / `schema_symbol_catalog`, serves on-demand `application/stvn` and Strategy `0x08` `application/stvn-bin` (`.stvn_bd`) CAS payloads, and rejects schemas containing illegal numeric or Prelude states at HTTP `422` ingress (`E008`, `E009`, `E012`, `E030`, `E035`, `E037`).
 - **Domain Showcase Tier (`stvnadore-app-showcase-chess:2.0.1`):** Integrates the FIDE move validation engine, pure-IR mapper, wire benchmarker, and terminal CLI.
 
 ---
@@ -116,6 +116,9 @@ Discrete numeric types reject closed upper bounds (`#maxIncl`) and open lower bo
 4. **Universal Unsigned Zero Invariant (`E009` / `ERR_INVALID_NUMERIC_LITERAL`):**
    - Unsigned zero across all four integer radices (`0`, `0x0`, `0b0`, `0o0`) lowers to canonical `BigInteger.ZERO` on `:HalfmovesSincePawnOrCapture`, `:SquareIndex`, and `:CentipawnEvaluation` (as well as `{ #ms } :TimeEpoch` match telemetry extensions).
    - Signed minus-zero integer literals (`-0`, `-0x0`, `-0b0`, `-0o0`, and multi-zero radix equivalents) fail closed at compile time across both signed `{ #size 16 } :Int` and unsigned `{ #unsigned ... } :Int` fields—taking strict precedence over `#minIncl 1` (`E012`) on `:Rank` and `:TurnNumber`—and emit `E009` (`ERR_INVALID_NUMERIC_LITERAL`) pinned strictly to the offending numeric literal token in USV code points while preserving $M == N$ sibling-turn fault isolation across `:Seq( :TurnState )`.
+5. **Companion Engine & Browser JSON Telemetry Prelude Bridge (`STVN 2.0.1`):**
+   - While `chess_turn.gaming.stvn_d` keeps match histories strictly discrete and bitwise-frozen, companion analysis and telemetry schemas import `:org/stvnadore/prelude` (`:Probability`), `:org/stvnadore/prelude/meta` (`:StvnPosixId64`, `:StvnDocumentKind`), `:org/stvnadore/prelude/ieee754` (`:FiniteFloat32`, `:Ieee754Float32`, `:JsonRfc8259Float64`), and `:org/stvnadore/prelude/ieee754/bits` (`:Ieee754BitExact32`).
+   - Raw `-0.0` float tokens fail closed with `E009`, `#NAN` on `:JsonRfc8259Float64` and `0` payload on `(#SIGNALING_NAN #POSITIVE 0)` fail closed with `E012`, and direct-package `:use [ :org/stvnadore/prelude/ieee754 { #strip } ]` isolates child `:Ieee754BitExact32` symbols with `E030`.
 
 ### 2.3 String Cardinality Governance (`STVN_LANGUAGE_SPEC.md` § 5.1.5 & § 6.1)
 
