@@ -10,6 +10,30 @@
 
 ---
 
+**Table of Contents**
+
+<!-- TOC -->
+* [STVN Architecture Specification: Chess Reference Application & VOP Domain Standards](#stvn-architecture-specification-chess-reference-application--vop-domain-standards)
+  * [1. Scope & Ecosystem Authority](#1-scope--ecosystem-authority)
+    * [1.1 The Ecosystem Role of the Chess Showcase](#11-the-ecosystem-role-of-the-chess-showcase)
+    * [1.2 Multi-Tier Integration Architecture](#12-multi-tier-integration-architecture)
+  * [2. Domain-to-STVN Type Mapping Invariants (STVN 2.0.1 Standards)](#2-domain-to-stvn-type-mapping-invariants-stvn-201-standards)
+    * [2.1 Board Coordinates & Scalar Factorization](#21-board-coordinates--scalar-factorization)
+    * [2.2 Move Tracking & Discrete Half-Open Intervals](#22-move-tracking--discrete-half-open-intervals)
+    * [2.3 String Cardinality Governance (`STVN_LANGUAGE_SPEC.md` § 5.1.5 & § 6.1)](#23-string-cardinality-governance-stvn_language_specmd--515---61)
+  * [3. The Anti-Fragile Nominal Pure-IR Invariant](#3-the-anti-fragile-nominal-pure-ir-invariant)
+    * [3.1 Prohibition of Blind Positional Indexing](#31-prohibition-of-blind-positional-indexing)
+    * [3.2 Error Localization with `NominalSchemaMismatchException`](#32-error-localization-with-nominalschemamismatchexception)
+  * [4. Zero-Trust Client Strategy 0x7 Wire Protocol](#4-zero-trust-client-strategy-0x7-wire-protocol)
+    * [4.1 Byte 4 Control Byte Framing & Application Profile](#41-byte-4-control-byte-framing--application-profile)
+    * [4.2 Zero-Trust Verification Pipeline](#42-zero-trust-verification-pipeline)
+  * [5. Benchmarking Methodology & Quality Gates](#5-benchmarking-methodology--quality-gates)
+    * [5.1 Throughput and Memory Baselines](#51-throughput-and-memory-baselines)
+    * [5.2 Build Quality Gates](#52-build-quality-gates)
+<!-- TOC -->
+
+---
+
 ## 1. Scope & Ecosystem Authority
 
 ### 1.1 The Ecosystem Role of the Chess Showcase
