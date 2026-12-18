@@ -10,7 +10,7 @@ Production reference application demonstrating STVN 2.0.1 pure-IR domain mapping
 
 ---
 
-- Version: 2.0.1 - 2026.12.15
+- Version: 2.0.1 - 2026.12.18
 
 ---
 
@@ -396,7 +396,7 @@ Please email: <jim.oflaherty.jr+sacrml@gmail.com>, letting us know what license 
 
 ## v2.0.1
 
-- 2026.12.15
+- 2026.12.18
 - Aligned with `stvnadore-core:2.0.1` and `stvnadore-repository:2.0.1` while preserving 100% bitwise invariance of the root `:gaming/chess/GameHistory` Strategy `0x07` wire SHA-256 digest (`2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`), the flattened `chess_turn.gaming.stvn_d` 2/64 `.stvn_cas.stvn` CAS SHA-256 digest (`0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d`), and measured 100-ply wire benchmarks (`8,725` raw bytes / `3,402` GZIP bytes).
 - Certified 4-package (`55`-symbol) Standard Library Prelude engine-telemetry & Strategy `0x08` `.stvn_bd` registry interoperability alongside `stvnadore-core:2.0.1` and `stvnadore-repository:2.0.1`—covering neural/Stockfish Win/Draw/Loss `:Probability` distributions, `:FiniteFloat32` / `:Ieee754Float32` forced-mate (`#POSITIVE_INFINITY`, `#NEGATIVE_INFINITY`) and pruned-variation (`#NAN`) evaluations, RFC 8259 browser JSON telemetry (`:JsonRfc8259Float64` including `#NEGATIVE_ZERO`), bit-exact GPU NaN diagnostics (`:Ieee754BitExact32`), dynamic `StvnPrelude` vocabulary hygiene enforcement, and dual `application/stvn` + `application/stvn-bin` CAS retrieval via `ChessSchemaRegistryClient`.
 - Certified Universal Unsigned Zero (`E009` / `ERR_INVALID_NUMERIC_LITERAL`) domain conformance across signed `:CentipawnEvaluation` (`{ #size 16 } :Int`), unsigned move-clock and board-coordinate fields (`:HalfmovesSincePawnOrCapture`, `:SquareIndex`, `:Rank`, `:TurnNumber`), implicit `:Option( :CentipawnEvaluation )` values, and `{ #ms } :TimeEpoch` match telemetry with astral USV coordinate pinning and $M == N$ sibling-turn fault isolation.
