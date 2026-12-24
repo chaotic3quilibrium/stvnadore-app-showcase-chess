@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.stvnadore.core.StvnVocabulary;
 import org.stvnadore.core.stdlib.StvnPrelude;
+import org.stvnadore.core.stdlib.StvnRepoApi;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -20,12 +21,14 @@ import java.util.regex.Pattern;
 import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * Automated source-level and documentation-level hygiene gate enforcing {@link StvnVocabulary}
- * and {@link StvnPrelude} single-source-of-truth compliance, zero invented or purged 1.x type
- * literals, and Mermaid diagram syntax compliance across {@code ij_stvnadore_example_chess}.
+ * Automated source-level and documentation-level hygiene gate enforcing {@link StvnVocabulary},
+ * {@link StvnPrelude}, and {@link StvnRepoApi} single-source-of-truth compliance, scoped Jackson
+ * benchmark isolation, zero invented or purged 1.x type literals, and Mermaid diagram syntax
+ * compliance across {@code ij_stvnadore_example_chess}.
  */
 @NullMarked
 class StvnVocabularyHygieneTest {
@@ -36,8 +39,9 @@ class StvnVocabularyHygieneTest {
   private static final Path DOCS_ROOT = Path.of("docs");
 
   /**
-   * Exact STVN vocabulary and 4-package ({@code 55}-symbol) Standard Library Prelude string
-   * literals that must never be hardcoded in production Java files outside {@link StvnVocabulary}.
+   * Exact STVN vocabulary, 4-package ({@code 55}-symbol) Standard Library Prelude, and bundled
+   * {@code repo_api_v1} control-plane string literals that must never be hardcoded in production
+   * Java files outside {@link StvnVocabulary} and {@link StvnRepoApi}.
    */
   private static final Set<String> FORBIDDEN_EXACT_STRING_LITERALS = buildForbiddenExactStringLiterals();
 
@@ -125,6 +129,8 @@ class StvnVocabularyHygieneTest {
     forbidden.addAll(StvnPrelude.declaredPreludePackages());
     forbidden.addAll(StvnPrelude.preludeCatalog().nominalTypes().keySet());
     forbidden.addAll(StvnPrelude.preludeCatalog().constants().keySet());
+    forbidden.addAll(StvnRepoApi.declaredRepoApiPackages());
+    forbidden.addAll(StvnRepoApi.repoApiCatalog().nominalTypes().keySet());
     return Collections.unmodifiableSet(forbidden);
   }
 
@@ -165,6 +171,8 @@ class StvnVocabularyHygieneTest {
     assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.contains(StvnVocabulary.PRELUDE_TYPE_IEEE754_BIT_EXACT64));
     assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.containsAll(StvnPrelude.preludeCatalog().nominalTypes().keySet()));
     assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.containsAll(StvnPrelude.preludeCatalog().constants().keySet()));
+    assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.contains(StvnRepoApi.REPO_API_PACKAGE));
+    assertTrue(FORBIDDEN_EXACT_STRING_LITERALS.containsAll(StvnRepoApi.repoApiCatalog().nominalTypes().keySet()));
     List<String> violations = new ArrayList<>();
 
     try (Stream<Path> paths = Files.walk(MAIN_JAVA_ROOT)) {
@@ -303,6 +311,70 @@ class StvnVocabularyHygieneTest {
 
     assertTrue(violations.isEmpty(),
         () -> "Found documentation or Mermaid hygiene violations:\n"
+            + String.join("\n", violations));
+  }
+
+  @Test
+  @DisplayName("TC-HYGIENE-04: Scoped Zero-Jackson Registry Boundary (Decision D7 / US-PUB-15) — Jackson restricted strictly to ChessWireBenchmarker; 0 duplicate DTOs or @Nullable in org.stvnadore.chess.client")
+  void zeroJacksonOutsideApprovedWireBenchmarkerScope() throws IOException {
+    Path clientDir = MAIN_JAVA_ROOT.resolve("client");
+    assertFalse(Files.exists(clientDir.resolve("PublishResultDto.java")),
+        "Legacy duplicate PublishResultDto.java must be deleted in 2.1.0");
+    assertFalse(Files.exists(clientDir.resolve("CompileDiagnosticDto.java")),
+        "Legacy duplicate CompileDiagnosticDto.java must be deleted in 2.1.0");
+    assertFalse(Files.exists(clientDir.resolve("SchemaRegistryException.java")),
+        "Legacy SchemaRegistryException.java must be deleted in favor of sealed VOP outcomes in 2.1.0");
+
+    String jacksonPrefix = "com.fasterxml." + "jackson";
+    String jsonMediaType = "application/" + "json";
+    Set<Path> approvedBenchmarkFiles = Set.of(
+        MAIN_JAVA_ROOT.resolve("bench").resolve("ChessWireBenchmarker.java").normalize(),
+        TEST_JAVA_ROOT.resolve("bench").resolve("ChessWireBenchmarkerTest.java").normalize()
+    );
+
+    List<String> violations = new ArrayList<>();
+    for (Path root : List.of(MAIN_JAVA_ROOT, TEST_JAVA_ROOT)) {
+      try (Stream<Path> paths = Files.walk(root)) {
+        List<Path> javaFiles = paths
+            .filter(Files::isRegularFile)
+            .filter(p -> p.toString().endsWith(".java"))
+            .filter(p -> !p.getFileName().toString().equals("StvnVocabularyHygieneTest.java"))
+            .filter(p -> !p.getFileName().toString().equals("StvnChessVocabularyHygieneTest.java"))
+            .sorted()
+            .toList();
+
+        for (Path file : javaFiles) {
+          Path normFile = file.normalize();
+          boolean isApprovedBenchmark = approvedBenchmarkFiles.contains(normFile);
+          boolean isClientPackage = normFile.startsWith(clientDir.normalize());
+          List<String> lines = Files.readAllLines(normFile, StandardCharsets.UTF_8);
+
+          for (int i = 0; i < lines.size(); i++) {
+            String line = lines.get(i);
+            int lineNo = i + 1;
+            if (!isApprovedBenchmark && line.contains(jacksonPrefix)) {
+              violations.add(normFile + ":" + lineNo
+                  + " -> prohibited Jackson reference outside ChessWireBenchmarker: " + line.trim());
+            }
+            if (line.contains(jsonMediaType)) {
+              violations.add(normFile + ":" + lineNo
+                  + " -> prohibited application/json media type literal: " + line.trim());
+            }
+            if (isClientPackage && line.contains("@Nullable")) {
+              violations.add(normFile + ":" + lineNo
+                  + " -> prohibited @Nullable annotation inside Tier 1 org.stvnadore.chess.client: " + line.trim());
+            }
+            if (isClientPackage && line.contains("orElse(null)")) {
+              violations.add(normFile + ":" + lineNo
+                  + " -> prohibited .orElse(null) inside Tier 1 org.stvnadore.chess.client: " + line.trim());
+            }
+          }
+        }
+      }
+    }
+
+    assertTrue(violations.isEmpty(),
+        () -> "Scoped Zero-Jackson or Tier 1 client boundary violations:\n"
             + String.join("\n", violations));
   }
 

@@ -6,7 +6,7 @@
 
     <groupId>io.github.chaotic3quilibrium</groupId>
     <artifactId>stvnadore-app-showcase-chess</artifactId>
-    <version>2.0.1</version>
+    <version>2.1.0-SNAPSHOT</version>
     <packaging>jar</packaging>
 
     <name>STVN Showcase - Chess Reference Application</name>
@@ -35,7 +35,7 @@
 
     <scm>
         <connection>scm:git:git://github.com/chaotic3quilibrium/stvnadore-app-showcase-chess.git</connection>
-        <developerConnection>scm:git:ssh://github.com:chaotic3quilibrium/stvnadore-app-showcase-chess.git</developerConnection>
+        <developerConnection>scm:git:ssh://github.com/chaotic3quilibrium/stvnadore-app-showcase-chess.git</developerConnection>
         <url>https://github.com/chaotic3quilibrium/stvnadore-app-showcase-chess</url>
     </scm>
 
@@ -43,8 +43,8 @@
         <maven.compiler.source>21</maven.compiler.source>
         <maven.compiler.target>21</maven.compiler.target>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <stvnadore.core.version>2.0.1</stvnadore.core.version>
-        <stvnadore.repository.version>2.0.1</stvnadore.repository.version>
+        <stvnadore.core.version>2.1.0-SNAPSHOT</stvnadore.core.version>
+        <stvnadore.repository.version>2.1.0-SNAPSHOT</stvnadore.repository.version>
         <jspecify.version>1.0.0</jspecify.version>
         <javalin.version>6.3.0</javalin.version>
         <jackson.version>2.17.2</jackson.version>
@@ -60,6 +60,13 @@
             <groupId>io.github.chaotic3quilibrium</groupId>
             <artifactId>stvnadore-core</artifactId>
             <version>${stvnadore.core.version}</version>
+        </dependency>
+
+        <!-- Unshaded Pure-STVN Schema Repository Client SDK & Zero-Trust Wire Registry -->
+        <dependency>
+            <groupId>io.github.chaotic3quilibrium</groupId>
+            <artifactId>stvnadore-repository-client</artifactId>
+            <version>${stvnadore.repository.version}</version>
         </dependency>
 
         <!-- JSpecify Nullability Annotations -->
@@ -103,7 +110,7 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Jackson Databind for Javalin and CLI Benchmarking JSON serialization -->
+        <!-- Jackson Databind strictly for ChessWireBenchmarker (benchmark CLI JSON wire-size comparison; prohibited in org.stvnadore.chess.client.*) -->
         <dependency>
             <groupId>com.fasterxml.jackson.core</groupId>
             <artifactId>jackson-databind</artifactId>
@@ -129,10 +136,10 @@
             <scope>test</scope>
         </dependency>
 
-        <!-- Upstream STVN Schema Repository Engine for Authentic E2E CAS & REST Testing -->
+        <!-- Upstream Pure-STVN Schema Repository Server for Authentic E2E CAS & Wire-Lookup Testing -->
         <dependency>
             <groupId>io.github.chaotic3quilibrium</groupId>
-            <artifactId>stvnadore-repository</artifactId>
+            <artifactId>stvnadore-repository-server</artifactId>
             <version>${stvnadore.repository.version}</version>
             <scope>test</scope>
         </dependency>
@@ -170,7 +177,12 @@
                         <release>21</release>
                         <failOnError>true</failOnError>
                         <failOnWarnings>true</failOnWarnings>
+                        <detectOfflineLinks>false</detectOfflineLinks>
                         <doclint>all</doclint>
+                        <additionalOptions>
+                            <additionalOption>-Xdoclint:all</additionalOption>
+                            <additionalOption>-Werror</additionalOption>
+                        </additionalOptions>
                     </configuration>
                 </plugin>
             </plugins>
@@ -219,6 +231,21 @@
                     </archive>
                 </configuration>
             </plugin>
+
+            <!-- Attach Sources JAR in Standard and Release Builds -->
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-source-plugin</artifactId>
+                <version>3.3.1</version>
+                <executions>
+                    <execution>
+                        <id>attach-sources</id>
+                        <goals>
+                            <goal>jar-no-fork</goal>
+                        </goals>
+                    </execution>
+                </executions>
+            </plugin>
         </plugins>
     </build>
 
@@ -229,26 +256,18 @@
                 <plugins>
                     <plugin>
                         <groupId>org.apache.maven.plugins</groupId>
-                        <artifactId>maven-source-plugin</artifactId>
-                        <version>3.3.1</version>
-                        <executions>
-                            <execution>
-                                <id>attach-sources</id>
-                                <goals>
-                                    <goal>jar-no-fork</goal>
-                                </goals>
-                            </execution>
-                        </executions>
-                    </plugin>
-                    <plugin>
-                        <groupId>org.apache.maven.plugins</groupId>
                         <artifactId>maven-javadoc-plugin</artifactId>
                         <version>3.6.3</version>
                         <configuration>
                             <release>21</release>
                             <failOnError>true</failOnError>
                             <failOnWarnings>true</failOnWarnings>
+                            <detectOfflineLinks>false</detectOfflineLinks>
                             <doclint>all</doclint>
+                            <additionalOptions>
+                                <additionalOption>-Xdoclint:all</additionalOption>
+                                <additionalOption>-Werror</additionalOption>
+                            </additionalOptions>
                         </configuration>
                         <executions>
                             <execution>

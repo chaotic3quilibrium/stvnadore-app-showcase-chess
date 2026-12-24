@@ -1,13 +1,30 @@
 package org.stvnadore.chess.cli;
 
+import io.javalin.Javalin;
+import org.h2.jdbcx.JdbcDataSource;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.stvnadore.chess.client.ChessSchemaRegistryClient;
+import org.stvnadore.chess.codec.ChessBinaryCodec;
 import org.stvnadore.chess.util.SystemErrCapture;
+import org.stvnadore.repository.RepositoryApplication;
+import org.stvnadore.repository.SimpleSchemaRepositoryEngine;
+import org.stvnadore.repository.codec.RepoHttpHeaders;
+import org.stvnadore.repository.codec.RepoMediaTypes;
+import org.stvnadore.repository.infrastructure.ConcurrentHashMapCache;
+import org.stvnadore.repository.infrastructure.DatabaseInitializer;
+import org.stvnadore.repository.infrastructure.FileSystemCasStorage;
+import org.stvnadore.repository.infrastructure.JdbcIndexRepository;
+import org.stvnadore.repository.infrastructure.NoOpRegistryAuthAdapter;
+import org.stvnadore.repository.protocol.RegistryMode;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.UUID;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class ChessCliApplicationTest {
 
@@ -103,7 +120,7 @@ public class ChessCliApplicationTest {
 
       // Tamper with header SHA-256 digest
       byte[] validBytes = Files.readAllBytes(tempBinary);
-      byte[] poisonedBytes = org.stvnadore.chess.codec.ChessBinaryCodec.poisonPayload(validBytes);
+      byte[] poisonedBytes = ChessBinaryCodec.poisonPayload(validBytes);
       Files.write(tempPoisonFile, poisonedBytes);
 
       try (SystemErrCapture capture = SystemErrCapture.mute()) {
@@ -140,6 +157,58 @@ public class ChessCliApplicationTest {
       }
     } finally {
       Files.deleteIfExists(tempIllegalPgn);
+    }
+  }
+
+  @Test
+  @DisplayName("CLI publish-schema (--dry-run and live) and cold verify --registry <url> succeed (exit 0) and reject rogue registries (exit 2)")
+  void testPublishSchemaAndColdVerifyWithRegistryCliCommands(@TempDir Path tempDir) throws Exception {
+    Path casDir = Files.createDirectories(tempDir.resolve("cas"));
+    Path binaryOut = tempDir.resolve("cli_match.stvn_b");
+    assertEquals(0, ChessCliApplication.execute(new String[]{"simulate", binaryOut.toString()}));
+
+    JdbcDataSource ds = new JdbcDataSource();
+    ds.setURL("jdbc:h2:mem:chess_cli_repo_" + UUID.randomUUID().toString().replace("-", "")
+        + ";MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE");
+    DatabaseInitializer.initialize(ds, true);
+
+    FileSystemCasStorage casStorage = new FileSystemCasStorage(casDir);
+    SimpleSchemaRepositoryEngine engine = new SimpleSchemaRepositoryEngine(
+        casStorage,
+        new JdbcIndexRepository(ds),
+        new ConcurrentHashMapCache(),
+        RegistryMode.IMMUTABLE
+    );
+    Javalin app = RepositoryApplication.createJavalinApp(engine, casStorage, NoOpRegistryAuthAdapter.INSTANCE)
+        .start(0);
+    String url = "http://127.0.0.1:" + app.port();
+    try {
+      assertEquals(0, ChessCliApplication.execute(new String[]{"publish-schema", url, "--dry-run"}));
+      assertEquals(0, ChessCliApplication.execute(new String[]{"publish-schema", url}));
+      assertEquals(0, ChessCliApplication.execute(new String[]{"publish-schema", url}));
+      assertEquals(0, ChessCliApplication.execute(new String[]{"verify", binaryOut.toString(), "--registry", url}));
+    } finally {
+      app.stop();
+    }
+
+    // Rogue registry returning tampered schema text for X-STVN-Document-CAS triggers exit code 2 (PoisonedRegistryPayloadException)
+    Javalin rogueApp = Javalin.create();
+    rogueApp.get("/api/v1/schemas/wire-sha256/{typeHash}", ctx -> {
+      ctx.status(200);
+      ctx.contentType(RepoMediaTypes.APPLICATION_STVN_UTF8);
+      ctx.header(RepoHttpHeaders.X_STVN_DOCUMENT_CAS, ChessSchemaRegistryClient.CHESS_TURN_DOCUMENT_CAS_SHA256);
+      ctx.result("{ :meta { #name \"chess_turn\" #domain \"gaming\" #kind #DEFS } :defs { :Fake :Int } }");
+    });
+    rogueApp.start(0);
+    String rogueUrl = "http://127.0.0.1:" + rogueApp.port();
+    try (SystemErrCapture capture = SystemErrCapture.mute()) {
+      int exitCode = ChessCliApplication.execute(
+          new String[]{"verify", binaryOut.toString(), "--registry", rogueUrl}
+      );
+      assertEquals(2, exitCode);
+      capture.assertContains("SECURITY ALERT: Poisoned registry payload detected!");
+    } finally {
+      rogueApp.stop();
     }
   }
 }

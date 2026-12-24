@@ -1,16 +1,17 @@
 # STVN Chess Reference Application (`stvnadore-app-showcase-chess`)
 
-[![STVN Chess Reference Application](https://img.shields.io/badge/STVN%20App%20Showcase%20Chess-2.0.1-blue.svg)](https://github.com/chaotic3quilibrium/stvnadore-app-showcase-chess/blob/main/docs/CHESS_DEVELOPER_ADVANTAGES.md)
+[![STVN Chess Reference Application](https://img.shields.io/badge/STVN%20App%20Showcase%20Chess-2.1.0-blue.svg)](https://github.com/chaotic3quilibrium/stvnadore-app-showcase-chess/blob/main/docs/CHESS_DEVELOPER_ADVANTAGES.md)
 [![Java 21 LTS](https://img.shields.io/badge/Java-21%20LTS-blue.svg)](https://openjdk.org/projects/jdk/21/)
 [![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)]()
-[![STVN Core](https://img.shields.io/badge/STVN%20Core-2.0.1-orange.svg)](https://github.com/chaotic3quilibrium/stvnadore-core)
+[![STVN Core](https://img.shields.io/badge/STVN%20Core-2.1.0-orange.svg)](https://github.com/chaotic3quilibrium/stvnadore-core)
+[![STVN Repository Client](https://img.shields.io/badge/STVN%20Repository%20Client-2.1.0-teal.svg)](https://github.com/chaotic3quilibrium/stvnadore-repository)
 [![Zero-Trust](https://img.shields.io/badge/Zero--Trust-Strategy%200x87%20CRC32C-success.svg)]()
 
-Production reference application demonstrating STVN 2.0.1 pure-IR domain mapping, binary encoding, zero-trust schema validation, CRC-32C trailer framing, FIDE-compliant chess rule evaluation, wire format efficiency benchmarking, and an interactive terminal visualizer.
+Production reference application demonstrating STVN 2.1.0 pure-IR domain mapping, Pure-STVN schema registry integration (`stvnadore-repository-client`), autonomous Strategy `0x07` cold binary wire decoding (`RemoteStvnSchemaRegistry`), CRC-32C trailer framing, FIDE-compliant chess rule evaluation, wire format efficiency benchmarking, and an interactive terminal visualizer.
 
 ---
 
-- Version: 2.0.1 - 2026.12.18
+- Version: 2.1.0 - 2026.12.24
 
 ---
 
@@ -41,6 +42,7 @@ Production reference application demonstrating STVN 2.0.1 pure-IR domain mapping
     * [FYI, I'd prefer to move stvnadore-app-showcase-chess to an Apache 2.0 license](#fyi-id-prefer-to-move-stvnadore-app-showcase-chess-to-an-apache-20-license)
     * [I'm not looking to win the lottery, I just don't want to work for free](#im-not-looking-to-win-the-lottery-i-just-dont-want-to-work-for-free)
 * [Version History](#version-history)
+  * [v2.1.0](#v210)
   * [v2.0.1](#v201)
   * [v2.0.0](#v200)
 <!-- TOC -->
@@ -49,11 +51,7 @@ Production reference application demonstrating STVN 2.0.1 pure-IR domain mapping
 
 ## Architecture Overview
 
-The system is organized into modular layers enforcing a strict separation of concerns across domain modeling, chess rules, pure-IR binary serialization, benchmarking, and interactive CLI presentation:
-
-Live Link: [Architecture Overview](https://mermaid.live/view#pako:eNqNVd9v2jAQ_lese2JSQOFnSx4mQWgZUtkY6bqpZA9ucgSric0uDoNV_d8nJ4SywFDzEvu-u_N95y-XFwhUiODAMla_gxUnze5HPvmSMcbS7Ckivl4x926y8MG9m7A7vkNiNUVRI9UbyUNF2AhWmKaNIBYffPhZBpvHjcVgvTahxqPYxSLgWijJarMv3uQHsy3WtFjLYm12sxWauSrEtJpojjJEQlr4MEgDIYaKU1gaWe2bFIYG4zJks5gLyQaeO5mwMYnwn1woQ7M8IXgjIyFx4UOxuEQTc49qgdMxyoUPU7XBMUokrhVVXR54vHd54LEIz7jcj1AvfLhHSoTk8Qg1BloRq7krDJ4TrtFinuYxFsuuXTfZLDaRabZcikCg1NXKbvPCblGaxgYVcBYZcBbJGafUMH5EUvURrk1rZbBj3uAzK7D3tDE_wly3eV_UinGoVjoU8pDAeA2F5LQrctU8TVxjtGP21r7KL9re2tdslhHWJ_Pi5GrCQaqnfL3OZZNnPBhYrQz09EbubSOVGOm4Sm6Q9PsYFzELH_bBFziHuUe1xvGnhQ9jnuAnkWpFu6oiPKOHjKSnucZqwwyYfwrn0OnDXm0Vu_d14YP3K-NURWauEYPAAN_BfIgyWJnzzTvh9CxkdIn-k_E7ufIy-O2OvgvCI3NVzTHXpUjM-kgj51LPMT0ucY5pFuv_kysmFKvXPxaCOmMvBsQZoJxGZ6BjOiWaq9qAB02W0JtIDVzoqsT24-kUODritPwqeGgiWBCRCMHRlKEFCVLCzRZeTKAPeoUJ-uAwHwjDbFsPVGyGli9fwYI1l49KJWU0qSxagbPkcYoWZOuQaxwJHhF_c8l75KpManC6eQZwXmALTt1u2OZptVu9frt51W81O3b7utuxYAfOHmy2m_12x-70Wr3uVa_far5a8CevQGZxbAGGQiuaFj-0_L_2-hfddDNq)
-
-TinyURL Link: [Architecture Overview](https://tinyurl.com/3pv2svhm)
+The system is organized into modular layers enforcing a strict separation of concerns across domain modeling, chess rules, pure-IR binary serialization, Pure-STVN schema registry discovery, benchmarking, and interactive CLI presentation:
 
 ```mermaid
 flowchart TD
@@ -75,6 +73,12 @@ flowchart TD
         AstMapper["ChessAstMapper (Pure-IR StvnMapper Domain Converter)"]
     end
 
+    subgraph Client["Pure-STVN Registry Client Layer (org.stvnadore.chess.client)"]
+        ChessReg["ChessSchemaRegistryClient (Zero-Jackson Tier 1 Facade)"]
+        SdkClient["StvnSchemaRegistryClient (repo_api_v1 0x87 Binary Control Plane)"]
+        RemoteWire["RemoteStvnSchemaRegistry (Cold /wire-sha256/ O(1) Wire Cache)"]
+    end
+
     subgraph Domain["Domain Layer (org.stvnadore.chess.domain)"]
         GH["GameHistory"]
         TS["TurnState"]
@@ -85,15 +89,19 @@ flowchart TD
     end
 
     subgraph Bench["Benchmarking Layer (org.stvnadore.chess.bench)"]
-        Benchmarker["ChessWireBenchmarker"]
+        Benchmarker["ChessWireBenchmarker (Scoped Jackson JSON Wire Comparator)"]
         FlatCodec["FlatBinaryCodec"]
         BenchRes["BenchmarkResult"]
     end
 
     CliApp --> Codec
+    CliApp --> ChessReg
     CliApp --> Engine
     CliApp --> Renderer
     CliApp --> Benchmarker
+    ChessReg --> SdkClient
+    ChessReg --> RemoteWire
+    Codec --> RemoteWire
     Codec --> AstMapper
     AstMapper --> Domain
     Engine --> Domain
@@ -217,7 +225,7 @@ Quantitative wire size comparison executed across canonical matches using `Chess
 
 ## CLI Command Reference & Usage
 
-The application provides a single unified entry point via `ChessCliApplication` supporting 6 subcommands and enforcing strict POSIX-compliant status codes:
+The application provides a single unified entry point via `ChessCliApplication` supporting 7 subcommands and enforcing strict POSIX-compliant status codes:
 
 ### Exit Status Contract
 
@@ -234,22 +242,28 @@ The application provides a single unified entry point via `ChessCliApplication` 
 # 1. Simulate a validated chess match and serialize to Strategy 0x07 binary (.stvn_b)
 ./mvnw exec:java -D"exec.mainClass=org.stvnadore.chess.cli.ChessCliApplication" -D"exec.args=simulate game_output.stvn_b"
 
-# 2. Verify binary schema SHA-256 hash integrity and inspect decoded metadata
+# 2. Verify binary schema SHA-256 hash integrity offline against bundled schema
 ./mvnw exec:java -D"exec.mainClass=org.stvnadore.chess.cli.ChessCliApplication" -D"exec.args=verify game_output.stvn_b"
 
-# 3. Simulate zero-trust attack (corrupt header hash byte 6) and assert exit code 2
+# 3. Publish bundled chess_turn.gaming.stvn_d (X-STVN-Expected-CAS: 0610b94e...) to a Pure-STVN Schema Registry
+./mvnw exec:java -D"exec.mainClass=org.stvnadore.chess.cli.ChessCliApplication" -D"exec.args=publish-schema http://127.0.0.1:8080"
+
+# 4. Cold-verify a .stvn_b payload autonomously via GET /api/v1/schemas/wire-sha256/{typeHash} (0 local schemas)
+./mvnw exec:java -D"exec.mainClass=org.stvnadore.chess.cli.ChessCliApplication" -D"exec.args=verify game_output.stvn_b --registry http://127.0.0.1:8080"
+
+# 5. Simulate zero-trust attack (corrupt header hash byte 6) and assert exit code 2
 ./mvnw exec:java -D"exec.mainClass=org.stvnadore.chess.cli.ChessCliApplication" -D"exec.args=poison game_output.stvn_b"
 
-# 4. Execute multi-format wire benchmarking suite across historical and synthetic games
+# 6. Execute multi-format wire benchmarking suite across historical and synthetic games
 ./mvnw exec:java -D"exec.mainClass=org.stvnadore.chess.cli.ChessCliApplication" -D"exec.args=benchmark"
 
-# 5. Interactively replay a binary match in terminal with Unicode graphics
+# 7. Interactively replay a binary match in terminal with Unicode graphics
 ./mvnw exec:java -D"exec.mainClass=org.stvnadore.chess.cli.ChessCliApplication" -D"exec.args=replay game_output.stvn_b --delay 300"
 
-# 6. Replay in step-by-step mode with plain ASCII fallback for headless CI terminals
+# 8. Replay in step-by-step mode with plain ASCII fallback for headless CI terminals
 ./mvnw exec:java -D"exec.mainClass=org.stvnadore.chess.cli.ChessCliApplication" -D"exec.args=replay game_output.stvn_b --step --ascii"
 
-# 7. Import standard PGN file, validate legal moves, and compile into Strategy 0x07 binary
+# 9. Import standard PGN file, validate legal moves, and compile into Strategy 0x07 binary
 ./mvnw exec:java -D"exec.mainClass=org.stvnadore.chess.cli.ChessCliApplication" -D"exec.args=pgn-import match.pgn match.stvn_b"
 ```
 
@@ -274,10 +288,10 @@ STVN enforces cryptographic schema pinning at the binary frame boundary using **
 
 When a client decodes or opens a zero-copy flyweight reader on a `.stvn_b` binary file:
 
-1. `StvnBinaryDecoder.open()` reads the 38-byte header, processes Byte 5 `MetaControlByte`, and extracts the embedded SHA-256 digest at Bytes 6..37.
-2. The decoder computes the SHA-256 digest of the locally resolved `:gaming/chess/GameHistory` pure-IR `StvnSchema` (`2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`), while repository `.stvn_cas.stvn` shards pin the flattened `#DEFS` CAS digest (`0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d`).
-3. If a single bit in the 32-byte digest differs, the decoder immediately halts and throws `PoisonedRegistryPayloadException`.
-4. Body bytes are never parsed if the header digest check fails.
+1. **Two-Hash Cryptographic Separation:** Repository 2/64 `.stvn_cas.stvn` shards pin the 64-hex **Document CAS Hash** of the flattened `chess_turn.gaming.stvn_d` module (`0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d`), whereas Strategy `0x07` `.stvn_b` match frames embed the 32-byte per-`:Type` **Root Schema Wire Digest** of `:gaming/chess/GameHistory` (`2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`) in Bytes `6..37`.
+2. **Autonomous Cold Wire Resolution (`RemoteStvnSchemaRegistry`):** When a cold consumer calls `ChessBinaryCodec.decode(stvnBinaryBytes, remoteRegistry)` holding zero local `.stvn_d` files and zero Document CAS strings, `StvnBinaryDecoder.open` extracts Bytes `6..37` and queries `GET /api/v1/schemas/wire-sha256/2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a` via `StvnSchemaRegistryClient`.
+3. **Dual Client-Side Preimage & `:Type` Digest Verification:** The client validates the downloaded schema through `StvnCatalogSchemaValidator` against `X-STVN-Document-CAS` (`0610b94e...`), recomputes `StvnSchemaHasher.computeSha256` across all `26` `:gaming/chess/*` nominal types, verifies `:gaming/chess/GameHistory` equals `2e4b82fd...`, and caches all `26` verified `StvnSchema` instances in `O(1)` memory.
+4. **Fail-Closed Tamper Defense:** If a single bit in the `.stvn_b` header digest differs—or if a rogue registry returns mutated schema bytes or a valid schema whose `:Type` wire digest differs from `2e4b82fd...`—decoding halts immediately with `PoisonedRegistryPayloadException` before parsing body bytes.
 
 ---
 
@@ -393,6 +407,13 @@ Please email: <jim.oflaherty.jr+sacrml@gmail.com>, letting us know what license 
 ---
 
 # Version History
+
+## v2.1.0
+
+- 2026.12.24
+- Migrated `ChessSchemaRegistryClient` onto unshaded `stvnadore-repository-client:2.1.0` (`StvnSchemaRegistryClient` and `RemoteStvnSchemaRegistry`) under `SOUNDNESS_BOUNDARIES.md` Tier 1 `@NullMarked` rules, excising all `com.fasterxml.jackson.*` imports, `application/json` payloads, and duplicate DTOs (`PublishResultDto`, `CompileDiagnosticDto`, `SchemaRegistryException`) from `org.stvnadore.chess.client.*` and all registry/E2E test suites while scoping `jackson-databind` strictly to `ChessWireBenchmarker` (`TC-HYGIENE-04`).
+- Added static autonomous cold-consumer entry points `ChessBinaryCodec.decode(byte[], StvnBinaryDecoder.StvnSchemaRegistry)`, `decode(ByteBuffer, StvnBinaryDecoder.StvnSchemaRegistry)`, and `openRootTuple(ByteBuffer, StvnBinaryDecoder.StvnSchemaRegistry)`, plus `ChessCliApplication` `publish-schema <registry_url> [--dry-run]` and `verify <file.stvn_b> --registry <url>` workflows.
+- Certified live end-to-end Pure-STVN publication (`X-STVN-Expected-CAS: 0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d`), cold Strategy `0x07` (`2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`) resolution of Paul Morphy's 33-ply 1858 Opera Game (`2,995` bytes) via `GET /api/v1/schemas/wire-sha256/{typeHash}` against `stvnadore-repository-server:2.1.0`, post-shutdown `O(1)` cached decoding, `0`-based USV/`#None` `CompileDiagnostic` coordinate pinning, and rogue-registry `PoisonedRegistryPayloadException` defense.
 
 ## v2.0.1
 

@@ -2,6 +2,7 @@ package org.stvnadore.chess.codec;
 
 import org.stvnadore.chess.domain.GameHistory;
 import org.stvnadore.core.StvnSchemaFlattener;
+import org.stvnadore.core.StvnVocabulary;
 import org.stvnadore.core.binary.SchemaIdentityStrategy;
 import org.stvnadore.core.binary.StvnBinaryDecoder;
 import org.stvnadore.core.binary.StvnBinaryEncoder;
@@ -21,7 +22,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.HexFormat;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.zip.CRC32C;
 
@@ -33,6 +33,7 @@ public class ChessBinaryCodec {
   private final String schemaSourceText;
   private final StvnDocument schemaDocument;
   private final StvnSchema gameHistorySchema;
+  private final StvnBinaryDecoder.StvnSchemaRegistry pinnedRootRegistry;
   private final byte[] expectedSha256Digest;
   private final String casHashHex;
   private final String repositoryCasHashHex;
@@ -43,9 +44,10 @@ public class ChessBinaryCodec {
    * @param schemaSourceText raw {@code .stvn_d} schema content
    */
   public ChessBinaryCodec(String schemaSourceText) {
-    this.schemaSourceText = Objects.requireNonNull(schemaSourceText, "schemaSourceText must not be null");
+    this.schemaSourceText = schemaSourceText;
     this.schemaDocument = ChessAstMapper.compileSchemaDocument(schemaSourceText);
     this.gameHistorySchema = ChessAstMapper.resolveGameHistorySchema(this.schemaDocument.defs());
+    this.pinnedRootRegistry = strategy -> this.gameHistorySchema;
     this.expectedSha256Digest = StvnSchemaHasher.computeSha256(this.gameHistorySchema);
     this.casHashHex = HexFormat.of().formatHex(this.expectedSha256Digest);
     this.repositoryCasHashHex = computeFlattenedRepositoryCasHash(this.schemaDocument, schemaSourceText);
@@ -95,8 +97,6 @@ public class ChessBinaryCodec {
    * @return read-only little-endian ByteBuffer containing binary payload
    */
   public ByteBuffer encode(GameHistory game) {
-    Objects.requireNonNull(game, "game must not be null");
-
     StvnValue ast = ChessAstMapper.toStvnValue(game, gameHistorySchema);
     var strategy = new SchemaIdentityStrategy.ExplicitSha256(expectedSha256Digest);
     var encoder = new StvnBinaryEncoder(true, strategy, true);
@@ -126,11 +126,48 @@ public class ChessBinaryCodec {
    * @throws PoisonedRegistryPayloadException if the binary header hash does not match the schema
    */
   public GameHistory decode(ByteBuffer buffer) {
-    Objects.requireNonNull(buffer, "buffer must not be null");
-
-    var rootPointer = StvnBinaryDecoder.open(buffer, null, gameHistorySchema, null);
+    var rootPointer = StvnBinaryDecoder.open(buffer, pinnedRootRegistry);
     StvnValue unpackedAst = StvnBinaryDecoder.unpack(rootPointer, Optional.of(gameHistorySchema));
 
+    return ChessAstMapper.fromStvnAst(unpackedAst);
+  }
+
+  /**
+   * Autonomously decodes a Strategy {@code 0x06} or Strategy {@code 0x07} ({@code .stvn_b}) binary
+   * payload into a {@link GameHistory} domain record using {@code wireRegistry} (such as
+   * {@code RemoteStvnSchemaRegistry}) without any local {@code chess_turn.gaming.stvn_d} resource
+   * or out-of-band Document CAS hash string.
+   *
+   * @param stvnBinaryPayload raw little-endian {@code .stvn_b} binary frame bytes
+   * @param wireRegistry      zero-trust schema registry resolving the header wire digest
+   * @return unpacked {@link GameHistory} record
+   * @throws PoisonedRegistryPayloadException if the registry returns tampered CAS data or a schema whose wire digest mismatches the header
+   * @since 2.1.0
+   */
+  public static GameHistory decode(
+      byte[] stvnBinaryPayload,
+      StvnBinaryDecoder.StvnSchemaRegistry wireRegistry
+  ) {
+    return decode(ByteBuffer.wrap(stvnBinaryPayload), wireRegistry);
+  }
+
+  /**
+   * Autonomously decodes a Strategy {@code 0x06} or Strategy {@code 0x07} ({@code .stvn_b}) binary
+   * {@link ByteBuffer} into a {@link GameHistory} domain record using {@code wireRegistry} without
+   * reading any local schema resource.
+   *
+   * @param buffer       little-endian {@code .stvn_b} binary byte buffer
+   * @param wireRegistry zero-trust schema registry resolving the header wire digest
+   * @return unpacked {@link GameHistory} record
+   * @throws PoisonedRegistryPayloadException if the registry returns tampered CAS data or a schema whose wire digest mismatches the header
+   * @since 2.1.0
+   */
+  public static GameHistory decode(
+      ByteBuffer buffer,
+      StvnBinaryDecoder.StvnSchemaRegistry wireRegistry
+  ) {
+    var rootPointer = StvnBinaryDecoder.open(buffer, wireRegistry);
+    StvnValue unpackedAst = StvnBinaryDecoder.unpack(rootPointer, Optional.empty());
     return ChessAstMapper.fromStvnAst(unpackedAst);
   }
 
@@ -142,9 +179,26 @@ public class ChessBinaryCodec {
    * @throws PoisonedRegistryPayloadException if the binary header hash does not match the schema
    */
   public StvnTupleReader openRootTuple(ByteBuffer buffer) {
-    Objects.requireNonNull(buffer, "buffer must not be null");
-    var rootPointer = StvnBinaryDecoder.open(buffer, null, gameHistorySchema, null);
+    var rootPointer = StvnBinaryDecoder.open(buffer, pinnedRootRegistry);
     return StvnBinaryDecoder.readRootTuple(rootPointer, Optional.of(gameHistorySchema));
+  }
+
+  /**
+   * Opens a zero-copy {@link StvnTupleReader} over an STVN binary byte buffer by resolving its
+   * Strategy {@code 0x06} or Strategy {@code 0x07} wire digest autonomously through {@code wireRegistry}.
+   *
+   * @param buffer       little-endian {@code .stvn_b} binary byte buffer
+   * @param wireRegistry zero-trust schema registry resolving the header wire digest
+   * @return zero-copy {@link StvnTupleReader} for direct memory inspection
+   * @throws PoisonedRegistryPayloadException if the registry returns tampered CAS data or a schema whose wire digest mismatches the header
+   * @since 2.1.0
+   */
+  public static StvnTupleReader openRootTuple(
+      ByteBuffer buffer,
+      StvnBinaryDecoder.StvnSchemaRegistry wireRegistry
+  ) {
+    var rootPointer = StvnBinaryDecoder.open(buffer, wireRegistry);
+    return StvnBinaryDecoder.readRootTuple(rootPointer);
   }
 
   /**
@@ -154,7 +208,6 @@ public class ChessBinaryCodec {
    * @return corrupted byte array designed to trigger {@link PoisonedRegistryPayloadException}
    */
   public static byte[] poisonPayload(byte[] validPayload) {
-    Objects.requireNonNull(validPayload, "validPayload must not be null");
     if (validPayload.length < 38) {
       throw new IllegalArgumentException("Payload too short for Strategy 0x07 header: " + validPayload.length);
     }
@@ -193,7 +246,7 @@ public class ChessBinaryCodec {
       StvnDocumentMeta meta = schemaDoc.requireMeta();
       String stem = meta.name().orElse("chess_turn");
       String domainSuffix = meta.domain().map(d -> "." + d).orElse("");
-      String unitName = stem + domainSuffix + ".stvn_d";
+      String unitName = stem + domainSuffix + StvnVocabulary.EXT_STVN_D;
       String flattened = StvnSchemaFlattener.flatten(
           Map.of(unitName, sourceText),
           unitName
