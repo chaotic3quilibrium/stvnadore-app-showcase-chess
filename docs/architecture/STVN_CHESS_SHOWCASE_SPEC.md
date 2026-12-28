@@ -2,11 +2,11 @@
 
 **Document ID:** `STVN-SPEC-CHESS-01`  
 **Status:** Canonical Architecture Specification  
-**Version:** `2.0.1`  
+**Version:** `2.1.0`  
 **Target Repository:** `stvnadore-app-showcase-chess` (`ij_stvnadore_example_chess`)  
-**Target Version Baseline:** `2.0.1`  
+**Target Version Baseline:** `2.1.0`  
 **Governing Standard:** Simplified Technical English (STE-01 through STE-07)  
-**Foundational Baselines:** `STVN_LANGUAGE_SPEC.md` (STVN 2.0.1), `STVN-VOP-MANIFESTO.md`, `STVN_REPOSITORY_SPEC.md`  
+**Foundational Baselines:** `STVN_LANGUAGE_SPEC.md` (`STVN-SPEC-LANG-02`), `STVN-VOP-MANIFESTO.md`, `SOUNDNESS_BOUNDARIES.md`, `STVN_REPOSITORY_SPEC.md` (`STVN-SPEC-REPO-03` `2.1.0`)  
 
 ---
 
@@ -17,7 +17,7 @@
   * [1. Scope & Ecosystem Authority](#1-scope--ecosystem-authority)
     * [1.1 The Ecosystem Role of the Chess Showcase](#11-the-ecosystem-role-of-the-chess-showcase)
     * [1.2 Multi-Tier Integration Architecture](#12-multi-tier-integration-architecture)
-  * [2. Domain-to-STVN Type Mapping Invariants (STVN 2.0.1 Standards)](#2-domain-to-stvn-type-mapping-invariants-stvn-201-standards)
+  * [2. Domain-to-STVN Type Mapping Invariants (STVN 2.1.0 Standards)](#2-domain-to-stvn-type-mapping-invariants-stvn-210-standards)
     * [2.1 Board Coordinates & Scalar Factorization](#21-board-coordinates--scalar-factorization)
     * [2.2 Move Tracking & Discrete Half-Open Intervals](#22-move-tracking--discrete-half-open-intervals)
     * [2.3 String Cardinality Governance (`STVN_LANGUAGE_SPEC.md` § 5.1.5 & § 6.1)](#23-string-cardinality-governance-stvn_language_specmd--515---61)
@@ -44,31 +44,30 @@ The chess reference application demonstrates four core capabilities:
 1. **Domain Modeling with Zero Nulls:** Models the complete rules of chess under FIDE standards using immutable Java records and sealed algebraic types.
 2. **Lossless Bidirectional Pure-IR Mapping:** Converts domain models to and from pure-IR `StvnValue` trees via `StvnMapper` with exact `BigInteger` perimeter narrowing (`intValueExact()`, `longValueExact()`).
 3. **Zero-Trust Binary Framing:** Encodes game states using Binary Encoding Strategy `0x7` (`ExplicitSha256`) with IEEE 802.3 CRC-32C trailer validation.
-4. **Registry Client Integration:** Publishes `.stvn_d` and Strategy `0x08` `.stvn_bd` `#DEFS` schema envelopes to `stvnadore-repository` and retrieves canonical flattened schemas by 2/64 SHA-256 CAS hash.
-
-Live Link: [The Ecosystem Role of the Chess Showcase](https://mermaid.live/view#pako:eNpVktFr2zAQxv-V4546sDPHcdLFjELnMFZYoThvq_agypdYYOnMSW6apfnfi91lo3o7vrtPP326ExpuCEvcdXwwrZYIP2slygMAVCz0qDDEZ68bFkoNC5X5LJtlcFWx621HksDDIAR3dQLfrNdyhIobMuGTwt-QpjdQtRTCBxvd92lo-WB0oNSMMlzVtCMhbwg27LT1cM8NdaPJhaamnj_YCPUcbGQ5Xpi2piWnoaa9DVGOoH0D-edVAdXtduL5mqY3rwofhqfOhnbSv1M0LTwdxx74oUOr8PWd-V8ME-H0lM6Sj7d9_6hwwwcfopB2F-ItybM1FMZsfBgcCdy5viNHPupo2U-ZYIJ7sQ2WUQZK0JE4PZZ4Gm9TGFtypLAEhULN8JIa7lgUKn_GBHvtfzG7y7TwsG-x3OkuUIJD3-hIG6v3ov-3kG9IKh58xHI5OWB5whcs02yWjSdf5Kv1Yn69zudFtviyLBI8YvlXnC_m60WRFat8tbxerfP5OcE_E4Efui5BasYfuH9fommXzm_Ws8EJ)
-
-TinyURL Link: [The Ecosystem Role of the Chess Showcase](https://tinyurl.com/54sphxwk)
+4. **Pure-STVN Registry Client & Autonomous Wire Discovery:** Delegates through `stvnadore-repository-client:2.1.0` (`StvnSchemaRegistryClient` and `RemoteStvnSchemaRegistry`) with zero Jackson registry dependencies, publishing `.stvn_d` and Strategy `0x08` `.stvn_bd` schemas with `X-STVN-Expected-CAS` verification and resolving Strategy `0x07` wire frames autonomously via `GET /api/v1/schemas/wire-sha256/{typeHash}`.
 
 ```mermaid
 flowchart LR
-    Core["stvnadore-core:2.0.0 (Compiler, Pure IR, Binary Codecs)"] --> Chess["stvnadore-app-showcase-chess (Reference Domain Model)"]
-    Repo["stvnadore-repository:2.0.0 (Schema Registry and 2/64 CAS)"] <-->|"Publish and Fetch by CAS Hash"| Chess
+    Core["stvnadore-core:2.1.0 (Compiler, Pure IR, StvnRepoApi, Binary Codecs)"] --> RepoClient["stvnadore-repository-client:2.1.0 (Pure-STVN SDK and RemoteStvnSchemaRegistry)"]
+    Core --> Chess["stvnadore-app-showcase-chess:2.1.0 (Reference Domain Model)"]
+    RepoClient --> Chess
+    RepoServer["stvnadore-repository-server:2.1.0 (Pure-STVN Javalin Edge and 2/64 CAS)"] <-->|"0x87 Control Plane, CAS, and /wire-sha256/ Lookup"| RepoClient
     Chess --> ClientApp["Downstream Domain Services (Consumer Implementations)"]
 ```
 
 ### 1.2 Multi-Tier Integration Architecture
 
-The showcase integrates three ecosystem layers synchronized at baseline `2.0.1` with 100% SHA-256 wire and 2/64 CAS digest compatibility across `2.0.0` and `2.0.1`:
-- **Core SDK Tier (`stvnadore-core:2.0.1`):** Supplies `StvnCompiler`, `StvnMapper`, `StvnSchemaFlattener`, `StvnSchemaHasher`, `StvnBinaryEncoder`, `StvnBinaryDecoder`, the 4-package (`55`-symbol: `47` nominal types and `8` `#CONST`s) Standard Library Prelude (`StvnPrelude`), and pure `org.stvnadore.core.ir.*` records enforcing the Universal Unsigned Zero & Finite Numeric Domain Invariant (`E009` / `ERR_INVALID_NUMERIC_LITERAL`).
-- **Repository Registry Tier (`stvnadore-repository:2.0.1`):** Provides 2/64 Content-Addressable Storage (CAS), enforces the Nominal Bijectivity Invariant ($1:1$ Law) and non-Prelude symbol projection via `version_catalog` / `schema_symbol_catalog`, serves on-demand `application/stvn` and Strategy `0x08` `application/stvn-bin` (`.stvn_bd`) CAS payloads, and rejects schemas containing illegal numeric or Prelude states at HTTP `422` ingress (`E008`, `E009`, `E012`, `E030`, `E035`, `E037`).
-- **Domain Showcase Tier (`stvnadore-app-showcase-chess:2.0.1`):** Integrates the FIDE move validation engine, pure-IR mapper, wire benchmarker, and terminal CLI.
+The showcase integrates four ecosystem artifacts synchronized at baseline `2.1.0` with 100% SHA-256 wire and 2/64 CAS digest invariance across `2.0.0`, `2.0.1`, and `2.1.0`:
+- **Core SDK Tier (`stvnadore-core:2.1.0`):** Supplies `StvnCompiler`, `StvnMapper`, `StvnSchemaFlattener`, `StvnCatalogSchemaValidator`, `StvnSchemaHasher`, `StvnBinaryEncoder`, `StvnBinaryDecoder`, the 4-package (`55`-symbol) Standard Library Prelude (`StvnPrelude`), bundled `repo_api_v1.stvn_repo.stvn_d` (`StvnRepoApi`), and pure `org.stvnadore.core.ir.*` records enforcing the Universal Unsigned Zero & Finite Numeric Domain Invariant (`E009` / `ERR_INVALID_NUMERIC_LITERAL`).
+- **Pure-STVN Repository Client Tier (`stvnadore-repository-client:2.1.0`, `compile` scope):** Supplies unshaded JPMS module `org.stvnadore.repository.client` (`StvnSchemaRegistryClient`, `RemoteStvnSchemaRegistry`, `StvnRegistryClientConfig`, and Tier 1 `@NullMarked` sealed outcomes `HealthOutcome`, `PublishOutcome`, `SchemaFetchOutcome`, `SchemaDetailOutcome`) exchanging Strategy `0x07` (`0x87`) `application/stvn-bin; proto=1` and hermetic `application/stvn` frames with zero Jackson dependencies.
+- **Pure-STVN Repository Server Tier (`stvnadore-repository-server:2.1.0`, `test` scope):** Provides 2/64 Content-Addressable Storage (CAS), indexes per-`:Type` `type_sha256` and `type_uuid_v8` wire digests in `schema_symbol_catalog` while excluding Prelude and `:org/stvnadore/repo/*` system symbols, serves all 12 `STVN-SPEC-REPO-03` Pure-STVN routes, and rejects invalid schemas at HTTP `422` in `0`-based USV coordinates.
+- **Domain Showcase Tier (`stvnadore-app-showcase-chess:2.1.0`):** Integrates the FIDE move validation engine, pure-IR mapper, `ChessSchemaRegistryClient` facade (`0` Jackson imports), `ChessBinaryCodec` cold wire-registry decoders, scoped `ChessWireBenchmarker` (`jackson-databind` retained strictly for `--benchmark` JSON comparisons), and `ChessCliApplication`.
 
 ---
 
-## 2. Domain-to-STVN Type Mapping Invariants (STVN 2.0.1 Standards)
+## 2. Domain-to-STVN Type Mapping Invariants (STVN 2.1.0 Standards)
 
-The chess domain schema (`src/main/resources/schemas/chess_turn.gaming.stvn_d`) defines all types in `:package :gaming/chess`. Under STVN 2.0.1, the schema conforms to 5-tier decimal facet ordering, discrete half-open intervals, Universal Unsigned Zero numeric governance, and character cardinality rules.
+The chess domain schema (`src/main/resources/schemas/chess_turn.gaming.stvn_d`) defines all types in `:package :gaming/chess`. Under STVN 2.1.0, the schema conforms to 5-tier decimal facet ordering, discrete half-open intervals, Universal Unsigned Zero numeric governance, and character cardinality rules.
 
 Live Link: [Domain-to-STVN Type Mapping Invariants](https://mermaid.live/view#pako:eNqN1E2P2jAQBuC_MhourRRoEj4WXKlSCUTdw-4lqIeue3DjCVjr2KzjsOwi_ntFwsdKRRW5xFac552Zg3eYW0nIsND2NV8J52Ex444bAIBci6qaUQHSlkIZKJTWrDOP0mE6Dyrv7DOxThiPx7PouO2-KulXLF5vv_6DVH5zJsbpOB2eiej7NJkkNxCFyMkfjTRNJ8ngbKTTJIxn142Tk9V_njjO2mYerCQNqSItOf5mjB2b7Ha_wUK4Jfkdx3YB2eLnIyze1sRxzxhryvgIH491u8BxaoWTkFjrpDLCU8WxMZPoieMOOrWp1NKQhE6l3gkG0CmVuTe5hgg6pdjOt7mGCeyB3RvfVnaY3LWoRNv8GYSR8EPoorSbS1h8NezukhCF0U0Zi9oZyOilJpPTSe9f1aPwYy-34PON0LXwyhrIcuvO_qD1W3V0W5209XAvyXhVKHLnQQxbqlQma7RmAs3y8eBm3imz_D-dvdTCEXyBB7s5vA4jOfGjJ45sUa81fYJerwef4VX5FTzaUhmhYeqEkRcdA1w6JZF5V1OAJblSHLa4O6Ry9CsqiSMDjo5kve3mVlvHkZs9BrgW5pe15elvZ-vlClkhdEUB1mspPM2UWDpxOUJGkktsbTyyYSMg2-EWWTfshYcn7sejST-6m8TRIOyPh4MA35AdP0b9aNIfhINRPBrejSZxtA_wvanA1FoHSFJ56x7aC6S5R_Z_ARTGWts)
 
@@ -92,7 +91,7 @@ flowchart TD
 
 ### 2.1 Board Coordinates & Scalar Factorization
 
-The schema declares base `:Int` and `:String` types paired with prefix metadata facets ordered strictly by the STVN 2.0.1 5-tier decimal sequence:
+The schema declares base `:Int` and `:String` types paired with prefix metadata facets ordered strictly by the STVN 2.1.0 5-tier decimal sequence:
 
 1. **Board Column File (`:File`):**
    ```stvn
@@ -140,7 +139,7 @@ Discrete numeric types reject closed upper bounds (`#maxIncl`) and open lower bo
 4. **Universal Unsigned Zero Invariant (`E009` / `ERR_INVALID_NUMERIC_LITERAL`):**
    - Unsigned zero across all four integer radices (`0`, `0x0`, `0b0`, `0o0`) lowers to canonical `BigInteger.ZERO` on `:HalfmovesSincePawnOrCapture`, `:SquareIndex`, and `:CentipawnEvaluation` (as well as `{ #ms } :TimeEpoch` match telemetry extensions).
    - Signed minus-zero integer literals (`-0`, `-0x0`, `-0b0`, `-0o0`, and multi-zero radix equivalents) fail closed at compile time across both signed `{ #size 16 } :Int` and unsigned `{ #unsigned ... } :Int` fields—taking strict precedence over `#minIncl 1` (`E012`) on `:Rank` and `:TurnNumber`—and emit `E009` (`ERR_INVALID_NUMERIC_LITERAL`) pinned strictly to the offending numeric literal token in USV code points while preserving $M == N$ sibling-turn fault isolation across `:Seq( :TurnState )`.
-5. **Companion Engine & Browser JSON Telemetry Prelude Bridge (`STVN 2.0.1`):**
+5. **Companion Engine & Browser JSON Telemetry Prelude Bridge (`STVN 2.1.0`):**
    - While `chess_turn.gaming.stvn_d` keeps match histories strictly discrete and bitwise-frozen, companion analysis and telemetry schemas import `:org/stvnadore/prelude` (`:Probability`), `:org/stvnadore/prelude/meta` (`:StvnPosixId64`, `:StvnDocumentKind`), `:org/stvnadore/prelude/ieee754` (`:FiniteFloat32`, `:Ieee754Float32`, `:JsonRfc8259Float64`), and `:org/stvnadore/prelude/ieee754/bits` (`:Ieee754BitExact32`).
    - Raw `-0.0` float tokens fail closed with `E009`, `#NAN` on `:JsonRfc8259Float64` and `0` payload on `(#SIGNALING_NAN #POSITIVE 0)` fail closed with `E012`, and direct-package `:use [ :org/stvnadore/prelude/ieee754 { #strip } ]` isolates child `:Ieee754BitExact32` symbols with `E030`.
 
@@ -226,22 +225,22 @@ flowchart TD
 
 ### 4.1 Byte 4 Control Byte Framing & Application Profile
 
-While the core STVN 2.0.1 binary specification supports both trailerless (`Bit 7 = 0`) and trailer-framed (`Bit 7 = 1`) streams, the chess showcase application adopts a zero-trust profile by default, emitting Byte 4 as `0x87` (Strategy `0x7` with mandatory Castagnoli CRC-32C) to demonstrate end-to-end transport integrity verification.
+While the core STVN 2.1.0 binary specification supports both trailerless (`Bit 7 = 0`) and trailer-framed (`Bit 7 = 1`) streams, the chess showcase application adopts a zero-trust profile by default, emitting Byte 4 as `0x87` (Strategy `0x7` with mandatory Castagnoli CRC-32C) to demonstrate end-to-end transport integrity verification.
 
 Strategy `0x7` wire frames specify Byte 4 and the leading header slice as follows:
 - **Bits 0–3 (`0x7`):** Strategy Identifier (`ExplicitSha256`).
 - **Bit 7 (`0x80`):** CRC-32C Trailer Sentinel (`1 = Present`). When combined with Strategy `0x7`, Byte 4 evaluates to `0x87`.
 - **Byte 5 (`0x00`):** `MetaControlByte` declaring payload identity without dynamic header metadata fields (`#BODY`).
-- **Bytes 6–37:** The 32-byte binary SHA-256 wire digest of the resolved `:gaming/chess/GameHistory` root `StvnSchema` (`2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`).
-- **Repository CAS Shard Digest (`.stvn_d` / `.stvn_bd`):** When `chess_turn.gaming.stvn_d` is flattened and published to `stvnadore-repository`, its 1,925-byte canonical `#DEFS` preimage hashes to `0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d` (`06/0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d.stvn_cas.stvn`).
+- **Bytes 6–37 (Per-`:Type` Root Wire Digest):** The 32-byte binary SHA-256 wire digest computed by `StvnSchemaHasher.computeSha256` over the resolved `:gaming/chess/GameHistory` root `StvnSchema` (`2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`), indexed in `schema_symbol_catalog.type_sha256`.
+- **Repository Document CAS Hash (`.stvn_d` / `.stvn_bd`):** When `chess_turn.gaming.stvn_d` is flattened (`1,925` UTF-8 bytes) and published to `stvnadore-repository-server` with `X-STVN-Expected-CAS`, its canonical `#DEFS` Document CAS Hash evaluates to `0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d` (`06/0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d.stvn_cas.stvn`), indexed in `version_catalog.cas_hash`.
 
 ### 4.2 Zero-Trust Verification Pipeline
 
-When reading an incoming binary stream, `ChessBinaryCodec` executes a four-stage zero-trust check across both `decode` and zero-copy `openRootTuple`:
+When reading an incoming binary stream, `ChessBinaryCodec` executes a four-stage zero-trust check across both local and cold `RemoteStvnSchemaRegistry` `decode` / `openRootTuple` entry points:
 1. **Magic Byte Verification:** Confirms Bytes 0–3 equal ASCII `'STVN'` (`0x53 0x54 0x56 0x4E`) in Network Byte Order.
 2. **CRC-32C Integrity Verification:** Computes the CRC-32C checksum over Bytes $0 \dots N-4$. Compares the result against the final 4 bytes. Any mismatch throws `MalformedPayloadException`.
-3. **Cryptographic Root Schema Hash Parity:** Extracts Bytes 6–37 (following Byte 5 `MetaControlByte`). Compares the digest against `StvnSchemaHasher.computeSha256(gameHistorySchema)`. A mismatch throws `PoisonedRegistryPayloadException`.
-4. **Registry Fallback Resolution:** If the schema is not cached locally, queries `GET /api/v1/schemas/cas/{hash}` on `stvnadore-repository`.
+3. **Autonomous Wire-Digest Lookup (`RemoteStvnSchemaRegistry`):** If the consumer holds zero local schemas (`ChessBinaryCodec.decode(bytes, remoteRegistry)`), extracts Bytes 6–37 (`2e4b82fd...`) and queries `GET /api/v1/schemas/wire-sha256/2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`, verifying the downloaded schema's Document CAS preimage (`X-STVN-Document-CAS: 0610b94e...`) via `StvnCatalogSchemaValidator` before indexing all `26` `:gaming/chess/*` nominal types in an `O(1)` `ConcurrentHashMap` cache.
+4. **Cryptographic Root `:Type` Digest Parity:** Recomputes `StvnSchemaHasher.computeSha256` on the resolved `:gaming/chess/GameHistory` `StvnSchema` and compares all 32 bytes against Bytes 6–37. Any header tampering, CAS preimage tampering, or rogue `:Type` substitution fails closed with `PoisonedRegistryPayloadException`.
 
 ---
 
@@ -265,4 +264,4 @@ The build configuration in `pom.xml` enforces:
 - **Compiler Baseline:** Java 21 LTS (`<release>21</release>`).
 - **Strict Diagnostics:** `-Werror`, `-Xlint:all`, `-Xlint:-processing`.
 - **Javadoc Lint Enforcement:** `<failOnError>true</failOnError>`, `<failOnWarnings>true</failOnWarnings>`, `<doclint>all</doclint>`.
-- **Null Safety:** Strict JSpecify 1.0.0 `@NullMarked` enforcement across all domain and codec packages.
+- **Null Safety:** Strict JSpecify 1.0.0 `@NullMarked` enforcement across all domain, client, and codec packages.

@@ -2,6 +2,7 @@ package org.stvnadore.chess.cli;
 
 import org.stvnadore.chess.bench.BenchmarkResult;
 import org.stvnadore.chess.bench.ChessWireBenchmarker;
+import org.stvnadore.chess.client.ChessSchemaRegistryClient;
 import org.stvnadore.chess.codec.ChessBinaryCodec;
 import org.stvnadore.chess.domain.BoardState;
 import org.stvnadore.chess.domain.GameHistory;
@@ -16,8 +17,12 @@ import org.stvnadore.chess.engine.PgnParseException;
 import org.stvnadore.chess.engine.PgnParser;
 import org.stvnadore.chess.engine.TerminalDetector;
 import org.stvnadore.core.binary.exceptions.PoisonedRegistryPayloadException;
+import org.stvnadore.repository.client.PublishOutcome;
+import org.stvnadore.repository.client.RemoteStvnSchemaRegistry;
+import org.stvnadore.repository.protocol.CompileDiagnostic;
+import org.stvnadore.repository.protocol.DiagnosticSpan;
+import org.stvnadore.repository.protocol.SchemaCatalogEntry;
 
-import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -25,6 +30,7 @@ import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Scanner;
 
@@ -37,12 +43,10 @@ public class ChessCliApplication {
     // Application entry class, non-instantiable
   }
 
-  private static final String SCHEMA_RESOURCE_PATH = "/schemas/chess_turn.gaming.stvn_d";
-
   /**
    * Main CLI entry point.
    *
-   * @param args command-line arguments: simulate | verify | poison | benchmark | replay | pgn-import
+   * @param args command-line arguments: simulate | verify | poison | benchmark | replay | pgn-import | publish-schema
    */
   public static void main(String[] args) {
     int exitCode = execute(args);
@@ -58,14 +62,22 @@ public class ChessCliApplication {
    * @return 0 on success, 1 on argument/IO error, 2 on PoisonedRegistryPayloadException, 3 on Rule/PGN exception
    */
   public static int execute(String[] args) {
-    if (args == null || args.length == 0) {
+    if (args.length == 0) {
       printUsage();
       return 1;
     }
 
-    String command = args[0].toLowerCase(java.util.Locale.ROOT);
+    String command = args[0].toLowerCase(Locale.ROOT);
     try {
-      String schemaText = loadEmbeddedSchema();
+      if ("publish-schema".equals(command)) {
+        return runPublishSchema(args);
+      }
+      if ("verify".equals(command) && hasRegistryFlag(args)) {
+        runColdVerifyWithRegistry(args);
+        return 0;
+      }
+
+      String schemaText = ChessSchemaRegistryClient.loadBundledChessSchemaSource();
       ChessBinaryCodec codec = new ChessBinaryCodec(schemaText);
 
       switch (command) {
@@ -82,7 +94,7 @@ public class ChessCliApplication {
           return 0;
         }
         case "benchmark" -> {
-          runBenchmark(schemaText, args);
+          runBenchmark(schemaText);
           return 0;
         }
         case "replay" -> {
@@ -100,13 +112,13 @@ public class ChessCliApplication {
         }
       }
     } catch (PoisonedRegistryPayloadException e) {
-      System.err.println("SECURITY ALERT: Poisoned registry payload detected! " + e.getMessage());
+      System.err.println("SECURITY ALERT: Poisoned registry payload detected! " + sanitizeMessage(e));
       return 2;
     } catch (IllegalMoveException | PgnParseException e) {
-      System.err.println("CHESS ENGINE ERROR: " + e.getMessage());
+      System.err.println("CHESS ENGINE ERROR: " + sanitizeMessage(e));
       return 3;
     } catch (Exception e) {
-      System.err.println("Error executing command '" + command + "': " + e.getMessage());
+      System.err.println("Error executing command '" + command + "': " + sanitizeMessage(e));
       return 1;
     }
   }
@@ -141,7 +153,7 @@ public class ChessCliApplication {
 
   private static void runVerify(ChessBinaryCodec codec, String[] args) throws Exception {
     if (args.length < 2) {
-      System.err.println("Usage: verify <file.stvn_b>");
+      System.err.println("Usage: verify <file.stvn_b> [--registry <url>]");
       throw new IllegalArgumentException("Missing target binary file argument");
     }
 
@@ -159,6 +171,156 @@ public class ChessCliApplication {
     System.out.println("Decoded Game ID: " + decoded.gameId());
     System.out.println("Decoded Turns: " + decoded.turns().size());
     System.out.println("Result: " + decoded.result().map(Enum::name).orElse("IN_PROGRESS"));
+  }
+
+  private static boolean hasRegistryFlag(String[] args) {
+    for (int i = 1; i < args.length; i++) {
+      if ("--registry".equalsIgnoreCase(args[i])) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  private static void runColdVerifyWithRegistry(String[] args) throws Exception {
+    Optional<String> filePathOpt = Optional.empty();
+    Optional<String> registryUrlOpt = Optional.empty();
+
+    for (int i = 1; i < args.length; i++) {
+      String arg = args[i];
+      if ("--registry".equalsIgnoreCase(arg)) {
+        if (i + 1 >= args.length || args[i + 1].isBlank()) {
+          throw new IllegalArgumentException("Missing registry base URL after --registry");
+        }
+        registryUrlOpt = Optional.of(args[++i]);
+      } else if (filePathOpt.isEmpty() && !arg.startsWith("--")) {
+        filePathOpt = Optional.of(arg);
+      }
+    }
+
+    String filePath = filePathOpt.orElseThrow(
+        () -> new IllegalArgumentException("Missing target binary file argument")
+    );
+    String registryUrl = registryUrlOpt.orElseThrow(
+        () -> new IllegalArgumentException("Missing registry base URL after --registry")
+    );
+
+    Path inputPath = Paths.get(filePath);
+    if (!Files.exists(inputPath)) {
+      System.err.println("File not found: " + inputPath.toAbsolutePath());
+      throw new IllegalArgumentException("File not found: " + inputPath.toAbsolutePath());
+    }
+
+    byte[] bytes = Files.readAllBytes(inputPath);
+    try (ChessSchemaRegistryClient client = new ChessSchemaRegistryClient(registryUrl)) {
+      RemoteStvnSchemaRegistry remoteRegistry = client.createRemoteWireRegistry();
+      GameHistory decoded = ChessBinaryCodec.decode(bytes, remoteRegistry);
+      System.out.println("Autonomous Strategy 0x07 wire lookup verification: PASSED");
+      System.out.println("Registry Endpoint: " + registryUrl);
+      System.out.println("Verified Cached Types: " + remoteRegistry.cachedTypeCount());
+      System.out.println("Decoded Game ID: " + decoded.gameId());
+      System.out.println("Decoded Turns: " + decoded.turns().size());
+      System.out.println("Result: " + decoded.result().map(Enum::name).orElse("IN_PROGRESS"));
+    }
+  }
+
+  private static int runPublishSchema(String[] args) {
+    Optional<String> registryUrlOpt = Optional.empty();
+    boolean dryRun = false;
+
+    for (int i = 1; i < args.length; i++) {
+      String arg = args[i];
+      if ("--dry-run".equalsIgnoreCase(arg)) {
+        dryRun = true;
+      } else if (registryUrlOpt.isEmpty() && !arg.startsWith("--")) {
+        registryUrlOpt = Optional.of(arg);
+      }
+    }
+
+    if (registryUrlOpt.isEmpty() || registryUrlOpt.get().isBlank()) {
+      System.err.println("Usage: publish-schema <registry_url> [--dry-run]");
+      return 1;
+    }
+
+    try (ChessSchemaRegistryClient client = new ChessSchemaRegistryClient(registryUrlOpt.get())) {
+      PublishOutcome outcome = dryRun
+          ? client.dryRunBundledChessSchema()
+          : client.publishBundledChessSchema();
+      return switch (outcome) {
+        case PublishOutcome.Created(var entry, var warnings) -> {
+          printPublishedCatalogEntry("CREATED (HTTP 201)", entry, warnings.size());
+          yield 0;
+        }
+        case PublishOutcome.IdempotentMatch(var entry) -> {
+          printPublishedCatalogEntry("IDEMPOTENT_MATCH (HTTP 200)", entry, entry.warningsCount());
+          yield 0;
+        }
+        case PublishOutcome.DryRunReady(var verdict) -> {
+          String dryStatus = verdict.wouldCreate() ? "DRY_RUN_WOULD_CREATE" : "DRY_RUN_IDEMPOTENT";
+          printPublishedCatalogEntry(dryStatus, verdict.projectedEntry(), verdict.nonBlockingWarnings().size());
+          yield 0;
+        }
+        case PublishOutcome.IndexingDeferred(var entry) -> {
+          printPublishedCatalogEntry("INDEXING_DEFERRED (HTTP 202)", entry, entry.warningsCount());
+          yield 0;
+        }
+        case PublishOutcome.SchemaConflict(var detail) -> {
+          System.err.println("Schema conflict on '" + detail.existingSchemaName()
+              + "': existing CAS " + detail.existingCasHash()
+              + " differs from submitted CAS " + detail.submittedCasHash() + ".");
+          yield 1;
+        }
+        case PublishOutcome.AliasConflict(var detail) -> {
+          System.err.println("Alias conflict: Document CAS " + detail.casHash()
+              + " is already claimed by '" + detail.existingSchemaName() + "'.");
+          yield 1;
+        }
+        case PublishOutcome.ValidationRejected(var diagnostics) -> {
+          for (CompileDiagnostic diag : diagnostics) {
+            System.err.println("Schema validation rejected: " + formatDiagnostic(diag));
+          }
+          yield 1;
+        }
+        case PublishOutcome.AuthenticationFailed(var message) -> {
+          System.err.println("Registry authentication failed: " + message);
+          yield 1;
+        }
+        case PublishOutcome.DomainForbidden(var error) -> {
+          System.err.println("Domain forbidden for principal '" + error.principalId() + "': " + error.message());
+          yield 1;
+        }
+        case PublishOutcome.InsecureTransportBlocked(var targetUrl) -> {
+          System.err.println("Blocked cleartext HTTP authentication to non-loopback URL: " + targetUrl);
+          yield 1;
+        }
+        case PublishOutcome.ServerStorageFailure(var statusCode, var message) -> {
+          System.err.println("Registry storage failure (HTTP " + statusCode + "): " + message);
+          yield 1;
+        }
+        case PublishOutcome.TransportFailure(var endpoint, var reason) -> {
+          System.err.println("Registry transport failure at '" + endpoint + "': " + reason);
+          yield 1;
+        }
+      };
+    }
+  }
+
+  private static void printPublishedCatalogEntry(String statusLabel, SchemaCatalogEntry entry, int warningsCount) {
+    System.out.println("Registry Publish Status: " + statusLabel);
+    System.out.println("Schema Name: " + entry.schemaName());
+    System.out.println("Domain: " + entry.domain());
+    System.out.println("Document CAS SHA-256: " + entry.casHash());
+    System.out.println("Warnings Count: " + warningsCount);
+  }
+
+  private static String formatDiagnostic(CompileDiagnostic diagnostic) {
+    String code = diagnostic.canonicalCode().orElse("ERR");
+    Optional<DiagnosticSpan> spanOpt = diagnostic.span();
+    if (spanOpt.isPresent()) {
+      DiagnosticSpan span = spanOpt.get();
+      return "[" + code + "] line " + span.line() + ", column " + span.column() + " - " + diagnostic.message();
+    }
+    return "[" + code + "] " + diagnostic.message();
   }
 
   private static void runPoison(ChessBinaryCodec codec, String[] args) throws Exception {
@@ -184,11 +346,11 @@ public class ChessCliApplication {
       throw new IllegalStateException("CRITICAL SECURITY FLAW: Poisoned payload was accepted without error!");
     } catch (PoisonedRegistryPayloadException e) {
       System.out.println("SECURITY SUCCESS: PoisonedRegistryPayloadException correctly raised.");
-      System.out.println("Exception message: " + e.getMessage());
+      System.out.println("Exception message: " + sanitizeMessage(e));
     }
   }
 
-  private static void runBenchmark(String schemaText, String[] args) throws Exception {
+  private static void runBenchmark(String schemaText) {
     System.out.println("=== STVN Chess AI: Multi-Format Wire Size Benchmarking Suite ===");
     ChessWireBenchmarker benchmarker = new ChessWireBenchmarker(schemaText);
 
@@ -210,7 +372,7 @@ public class ChessCliApplication {
       throw new IllegalArgumentException("Missing target binary file argument");
     }
 
-    String filePath = null;
+    Optional<String> filePathOpt = Optional.empty();
     int delayMs = 500;
     boolean stepMode = false;
     boolean plainAscii = false;
@@ -223,14 +385,14 @@ public class ChessCliApplication {
         plainAscii = true;
       } else if ("--delay".equalsIgnoreCase(arg) && i + 1 < args.length) {
         delayMs = Integer.parseInt(args[++i]);
-      } else if (filePath == null && !arg.startsWith("--")) {
-        filePath = arg;
+      } else if (filePathOpt.isEmpty() && !arg.startsWith("--")) {
+        filePathOpt = Optional.of(arg);
       }
     }
 
-    if (filePath == null) {
-      throw new IllegalArgumentException("Target .stvn_b file path not specified");
-    }
+    String filePath = filePathOpt.orElseThrow(
+        () -> new IllegalArgumentException("Target .stvn_b file path not specified")
+    );
 
     Path inputPath = Paths.get(filePath);
     if (!Files.exists(inputPath)) {
@@ -251,14 +413,17 @@ public class ChessCliApplication {
         ? AsciiBoardRenderer.RenderOptions.plainAscii()
         : AsciiBoardRenderer.RenderOptions.defaultUnicode();
 
-    Scanner scanner = stepMode ? new Scanner(System.in) : null;
+    Optional<Scanner> scannerOpt = stepMode
+        ? Optional.of(new Scanner(System.in, StandardCharsets.UTF_8))
+        : Optional.empty();
 
     for (int i = 0; i < game.turns().size(); i++) {
       TurnState turn = game.turns().get(i);
       String frame = AsciiBoardRenderer.renderTurn(turn, options);
       System.out.print(frame);
 
-      if (stepMode && scanner != null) {
+      if (scannerOpt.isPresent()) {
+        Scanner scanner = scannerOpt.get();
         System.out.print("[Ply " + (i + 1) + "/" + game.turns().size() + " - Enter: Next, q: Quit] > ");
         if (scanner.hasNextLine()) {
           String input = scanner.nextLine().trim();
@@ -384,13 +549,11 @@ public class ChessCliApplication {
     );
   }
 
-  private static String loadEmbeddedSchema() throws Exception {
-    try (InputStream is = ChessCliApplication.class.getResourceAsStream(SCHEMA_RESOURCE_PATH)) {
-      if (is == null) {
-        throw new IllegalStateException("Embedded schema resource not found on classpath: " + SCHEMA_RESOURCE_PATH);
-      }
-      return new String(is.readAllBytes(), StandardCharsets.UTF_8);
-    }
+  private static String sanitizeMessage(Throwable throwable) {
+    return Optional.ofNullable(throwable.getMessage())
+        .map(String::trim)
+        .filter(msg -> !msg.isEmpty() && !"null".equalsIgnoreCase(msg))
+        .orElseGet(() -> throwable.getClass().getSimpleName() + " occurred without detail message.");
   }
 
   private static void printUsage() {
@@ -398,12 +561,13 @@ public class ChessCliApplication {
         STVN Chess AI Reference Application CLI (Java 21 LTS)
         Usage:
           simulate [output_path.stvn_b]                   Generate turns, write binary, verify round-trip
-          verify <file.stvn_b>                            Decode binary and assert SHA-256 schema match
+          verify <file.stvn_b> [--registry <url>]         Decode binary locally or cold via /wire-sha256/ lookup
           poison <file.stvn_b>                            Corrupt header and assert PoisonedRegistryPayloadException
           benchmark                                        Run multi-format wire size and compression benchmark suite
           replay <file.stvn_b> [--delay <ms>] [--step] [--ascii]
                                                            Interactive match replay visualizer from STVN binary
           pgn-import <input.pgn> [output.stvn_b]           Import standard PGN file, validate, and serialize
+          publish-schema <registry_url> [--dry-run]       Publish bundled chess_turn.gaming.stvn_d via Pure-STVN SDK
         """);
   }
 }
