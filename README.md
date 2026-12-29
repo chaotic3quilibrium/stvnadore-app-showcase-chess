@@ -11,7 +11,7 @@ Production reference application demonstrating STVN 2.1.0 pure-IR domain mapping
 
 ---
 
-- Version: 2.1.0 - 2026.12.24
+- Version: 2.1.0 - 2026.12.29
 
 ---
 
@@ -410,7 +410,7 @@ Please email: <jim.oflaherty.jr+sacrml@gmail.com>, letting us know what license 
 
 ## v2.1.0
 
-- 2026.12.24
+- 2026.12.29
 - Migrated `ChessSchemaRegistryClient` onto unshaded `stvnadore-repository-client:2.1.0` (`StvnSchemaRegistryClient` and `RemoteStvnSchemaRegistry`) under `SOUNDNESS_BOUNDARIES.md` Tier 1 `@NullMarked` rules, excising all `com.fasterxml.jackson.*` imports, `application/json` payloads, and duplicate DTOs (`PublishResultDto`, `CompileDiagnosticDto`, `SchemaRegistryException`) from `org.stvnadore.chess.client.*` and all registry/E2E test suites while scoping `jackson-databind` strictly to `ChessWireBenchmarker` (`TC-HYGIENE-04`).
 - Added static autonomous cold-consumer entry points `ChessBinaryCodec.decode(byte[], StvnBinaryDecoder.StvnSchemaRegistry)`, `decode(ByteBuffer, StvnBinaryDecoder.StvnSchemaRegistry)`, and `openRootTuple(ByteBuffer, StvnBinaryDecoder.StvnSchemaRegistry)`, plus `ChessCliApplication` `publish-schema <registry_url> [--dry-run]` and `verify <file.stvn_b> --registry <url>` workflows.
 - Certified live end-to-end Pure-STVN publication (`X-STVN-Expected-CAS: 0610b94e7eaa6b04da9872a6011d4469870ee0e2a1556c06ff75530cacbdbb4d`), cold Strategy `0x07` (`2e4b82fdf50c9245ecdbfda202af932dd86c8e1596c929f18c4760aa2698999a`) resolution of Paul Morphy's 33-ply 1858 Opera Game (`2,995` bytes) via `GET /api/v1/schemas/wire-sha256/{typeHash}` against `stvnadore-repository-server:2.1.0`, post-shutdown `O(1)` cached decoding, `0`-based USV/`#None` `CompileDiagnostic` coordinate pinning, and rogue-registry `PoisonedRegistryPayloadException` defense.
